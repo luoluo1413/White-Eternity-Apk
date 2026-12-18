@@ -79,7 +79,8 @@ public final class RfvpGameActivity extends AppCompatActivity
     private android.view.ScaleGestureDetector scaleDetector;
     private float pinchAccum = 1.0f;
     private boolean isPinching = false;
-    private static final long MOVIE_DOUBLE_TAP_MS = 450L;
+    private static final long MOVIE_TAP_MAX_DURATION_MS = 600L;
+    private static final long MOVIE_DOUBLE_TAP_WINDOW_MS = 1200L;
     private static final long MOVIE_SKIP_AUTO_HIDE_MS = 5000L;
 
     private Button backBtn;
@@ -96,8 +97,6 @@ public final class RfvpGameActivity extends AppCompatActivity
     private float movieDownX = 0f;
     private float movieDownY = 0f;
     private long lastMovieTapUpMs = 0L;
-    private float lastMovieTapUpX = 0f;
-    private float lastMovieTapUpY = 0f;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -757,10 +756,13 @@ public final class RfvpGameActivity extends AppCompatActivity
             } else if (action == MotionEvent.ACTION_UP) {
                 long now = android.os.SystemClock.uptimeMillis();
                 double downDist = Math.hypot(e.getX() - movieDownX, e.getY() - movieDownY);
-                if (downDist <= dp(32) && (now - movieDownMs) <= MOVIE_DOUBLE_TAP_MS) {
-                    if (lastMovieTapUpMs > 0
-                            && (now - lastMovieTapUpMs) <= MOVIE_DOUBLE_TAP_MS
-                            && Math.hypot(e.getX() - lastMovieTapUpX, e.getY() - lastMovieTapUpY) <= dp(80)) {
+                if (downDist <= dp(48) && (now - movieDownMs) <= MOVIE_TAP_MAX_DURATION_MS) {
+                    if (skipMovieBtn != null && skipMovieBtn.getVisibility() == View.VISIBLE) {
+                        uiHandler.removeCallbacks(hideSkipMovieRunnable);
+                        uiHandler.postDelayed(hideSkipMovieRunnable, MOVIE_SKIP_AUTO_HIDE_MS);
+                        lastMovieTapUpMs = 0L;
+                    } else if (lastMovieTapUpMs > 0
+                            && (movieDownMs - lastMovieTapUpMs) <= MOVIE_DOUBLE_TAP_WINDOW_MS) {
                         if (skipMovieBtn != null) {
                             skipMovieBtn.setVisibility(View.VISIBLE);
                             uiHandler.removeCallbacks(hideSkipMovieRunnable);
@@ -769,8 +771,6 @@ public final class RfvpGameActivity extends AppCompatActivity
                         lastMovieTapUpMs = 0L;
                     } else {
                         lastMovieTapUpMs = now;
-                        lastMovieTapUpX = e.getX();
-                        lastMovieTapUpY = e.getY();
                     }
                 }
             }
