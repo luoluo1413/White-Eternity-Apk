@@ -88,6 +88,18 @@ Set-Location platform/android
 
 ---
 
+## 版本更新记录（v0.99 → v1.0.0）
+
+- **[v1.0.0](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.0)**（`vc52`，当前正式版 `Latest`）：相对于 [v0.99](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v0.99)（`vc37` / `1.1.3-starwhite`，早期原版 ~13 GB 外部目录测试归档）主要新增与修复：
+  - **启动页与直装体验**：由旧版 `LauncherActivity` 列表启动升级为全屏声明启动页 `SplashActivity`，自动识别数据直入游戏，并支持一体包首次启动自解压部署。
+  - **原生系统栏与原生存档直用**：抽离 `mobile_profile.rs` 与 `mobile_input.rs`，实现右下角原生按键 `1.7×` 放大 + 坐标反算、跨帧悬停与拖拽取消状态机、细笔画 `PrimTypeSprt` ±4px 邻域采样及弹窗光标唤醒，完整适配原生存档 / 读档 / 覆写 / `EXIT`。
+  - **隐藏模式（HIDE）手势与返回键**：支持双指捏合缩放、单指拖动平移 CG，并仅在该模式下于 16:9 画幅左上角显示 `← 返回` 按钮。
+  - **OP / ED 音画修复与双击跳过**：修复 `Movie(..., nil)` 无声问题并修正影片图层 Z 序；播放期间屏幕任意位置 1.2 秒内连点两下可呼出右上角 `跳过 »` 按钮（5 秒自动隐藏），修复右键按压跨帧保持。
+  - **转场蒙版与流畅度优化**：兼容解包 `WIMG + NVSG + hzc1` 转场蒙版（`graph/diss*`）与外字，消除快进中途黑屏；移除热路径 `prim_dump` 同步写盘诊断，解决对话与弹窗卡顿。
+  - **系统返回与多设备适配**：统一 16:9 Letterbox 变换公式；系统返回键/侧滑等效 `MouseRight + Esc` 脉冲。
+
+---
+
 ## 开源协议与致谢
 
 - 上游引擎：[xmoezzz/rfvp](https://github.com/xmoezzz/rfvp)（采用 **MPL-2.0** 协议）
