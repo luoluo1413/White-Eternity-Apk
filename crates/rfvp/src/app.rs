@@ -1621,6 +1621,12 @@ impl App {
         self.mobile_touch.is_hide_mode()
     }
 
+    /// Returns `true` while a cutscene movie (OP/ED) is actively playing.
+    pub fn is_cutscene_movie(&self) -> bool {
+        let gd = gd_read(&self.game_data);
+        self.mobile_touch.is_cutscene_movie(&*gd)
+    }
+
     /// Step the engine once in a host-driven environment (e.g. SwiftUI/UIKit on iOS).
     ///
     /// The host is responsible for calling this at a stable cadence (e.g. via CADisplayLink).

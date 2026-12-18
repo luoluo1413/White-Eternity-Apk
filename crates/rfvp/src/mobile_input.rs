@@ -52,6 +52,7 @@ struct ScriptSnapshot {
     sysbar_open: bool,
     modal_menu: bool,
     backlog: bool,
+    movie_playing: bool,
 }
 
 fn read_script_snapshot(hints: &ScriptHintsProfile) -> ScriptSnapshot {
@@ -81,6 +82,7 @@ fn read_script_snapshot(hints: &ScriptHintsProfile) -> ScriptSnapshot {
         sysbar_open: as_bool(hints.sysbar_open_global),
         modal_menu: as_bool(hints.modal_menu_global),
         backlog: as_bool(hints.backlog_global),
+        movie_playing: as_i32(hints.movie_playing_global) != 0 || as_bool(hints.movie_playing_global),
     }
 }
 
@@ -163,6 +165,19 @@ impl MobileTouchState {
         snap.hide_mode && !snap.modal_menu && !snap.backlog
     }
 
+    /// Returns `true` while a cutscene movie (OP/ED) is actively playing.
+    pub fn is_cutscene_movie(&self, gd: &GameData) -> bool {
+        if !gd.video_manager.is_playing() {
+            return false;
+        }
+        let profile = active_profile();
+        if profile.script_hints.movie_playing_global.is_some() {
+            read_script_snapshot(&profile.script_hints).movie_playing
+        } else {
+            true
+        }
+    }
+
     fn cancel_pending(&mut self) {
         self.down_pending = false;
         self.wait_frames = 0;
@@ -182,6 +197,11 @@ impl MobileTouchState {
     /// Advance queued hover/click pulses by one host frame before VM execution.
     pub fn step(&mut self, dt_ms: u32, gd: &mut GameData) {
         if self.mode == PendingMode::RightClickRelease {
+            if self.wait_frames > 1 {
+                self.wait_frames -= 1;
+                return;
+            }
+            self.wait_frames = 0;
             gd.inputs_manager.notify_mouse_up(KeyCode::MouseRight);
             gd.inputs_manager.notify_keycode_up(KeyCode::Esc);
             self.mode = PendingMode::Idle;
@@ -302,7 +322,7 @@ impl MobileTouchState {
                 return;
             }
             self.down_pending = false;
-            self.wait_frames = 0;
+            self.wait_frames = 2;
             self.wait_ms = 0;
             self.release_stale_left(gd);
             gd.inputs_manager.notify_mouse_down(KeyCode::MouseRight);

@@ -79,8 +79,25 @@ public final class RfvpGameActivity extends AppCompatActivity
     private android.view.ScaleGestureDetector scaleDetector;
     private float pinchAccum = 1.0f;
     private boolean isPinching = false;
+    private static final long MOVIE_DOUBLE_TAP_MS = 450L;
+    private static final long MOVIE_SKIP_AUTO_HIDE_MS = 5000L;
+
     private Button backBtn;
     private boolean backBtnVisible = false;
+    private Button skipMovieBtn;
+    private boolean moviePlaying = false;
+    private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable hideSkipMovieRunnable = () -> {
+        if (skipMovieBtn != null) {
+            skipMovieBtn.setVisibility(View.GONE);
+        }
+    };
+    private long movieDownMs = 0L;
+    private float movieDownX = 0f;
+    private float movieDownY = 0f;
+    private long lastMovieTapUpMs = 0L;
+    private float lastMovieTapUpX = 0f;
+    private float lastMovieTapUpY = 0f;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -152,7 +169,8 @@ public final class RfvpGameActivity extends AppCompatActivity
             }
         });
         buildBackButton();
-        surfaceView.post(() -> positionBackButton(surfaceView.getWidth(), surfaceView.getHeight()));
+        buildSkipMovieButton();
+        surfaceView.post(() -> positionOverlayButtons(surfaceView.getWidth(), surfaceView.getHeight()));
         // Floating overlay disabled on request: the game's own system bar is used instead.
         // buildOverlay();
     }
@@ -199,21 +217,75 @@ public final class RfvpGameActivity extends AppCompatActivity
         backBtnVisible = false;
     }
 
-    /** Anchor the back button inside the rendered 16:9 viewport (outside any letterbox bars). */
-    private void positionBackButton(int viewW, int viewH) {
-        if (backBtn == null || viewW <= 0 || viewH <= 0) {
+    /** Top-right "跳过 »" pill button revealed on double-tap during OP/ED cutscene playback. */
+    private void buildSkipMovieButton() {
+        ViewGroup parent = (ViewGroup) surfaceView.getParent();
+        if (parent == null) {
+            return;
+        }
+        Button btn = new Button(this);
+        btn.setText("跳过 »");
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        btn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        btn.setTextColor(0xFFFFFFFF);
+        btn.setAllCaps(false);
+        btn.setMinWidth(0);
+        btn.setMinimumWidth(0);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        btn.setPadding(dp(18), dp(9), dp(18), dp(9));
+        btn.setElevation(dp(6));
+        btn.setVisibility(View.GONE);
+
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xD91E293B);
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(2), 0xE6FFFFFF);
+        btn.setBackground(bg);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+        lp.rightMargin = dp(20);
+        lp.topMargin = dp(20);
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(v -> {
+            uiHandler.removeCallbacks(hideSkipMovieRunnable);
+            btn.setVisibility(View.GONE);
+            lastMovieTapUpMs = 0L;
+            if (handle != 0) {
+                NativeRfvp.touch(handle, 4, 0.0, 0.0);
+            }
+        });
+        parent.addView(btn);
+        skipMovieBtn = btn;
+    }
+
+    /** Anchor overlay buttons inside the rendered 16:9 viewport (outside any letterbox bars). */
+    private void positionOverlayButtons(int viewW, int viewH) {
+        if (viewW <= 0 || viewH <= 0) {
             return;
         }
         float scale = Math.min(viewW / 1920f, viewH / 1080f);
         float offx = (viewW - 1920f * scale) * 0.5f;
         float offy = (viewH - 1080f * scale) * 0.5f;
-        int left = Math.round(offx + 28f * scale);
-        int top = Math.round(offy + 28f * scale);
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) backBtn.getLayoutParams();
-        if (lp != null && (lp.leftMargin != left || lp.topMargin != top)) {
-            lp.leftMargin = left;
-            lp.topMargin = top;
-            backBtn.setLayoutParams(lp);
+        int marginX = Math.round(offx + 28f * scale);
+        int marginY = Math.round(offy + 28f * scale);
+        if (backBtn != null) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) backBtn.getLayoutParams();
+            if (lp != null && (lp.leftMargin != marginX || lp.topMargin != marginY)) {
+                lp.leftMargin = marginX;
+                lp.topMargin = marginY;
+                backBtn.setLayoutParams(lp);
+            }
+        }
+        if (skipMovieBtn != null) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) skipMovieBtn.getLayoutParams();
+            if (lp != null && (lp.rightMargin != marginX || lp.topMargin != marginY)) {
+                lp.rightMargin = marginX;
+                lp.topMargin = marginY;
+                skipMovieBtn.setLayoutParams(lp);
+            }
         }
     }
 
@@ -444,6 +516,7 @@ public final class RfvpGameActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        uiHandler.removeCallbacks(hideSkipMovieRunnable);
         INSTANCE = null;
         stopFrameLoop();
         destroyEngine();
@@ -517,7 +590,7 @@ public final class RfvpGameActivity extends AppCompatActivity
     /** Resize the swapchain only when the size actually changed, so the present stays centred. */
     private void applySurfaceSize(int w, int h) {
         if (w > 0 && h > 0) {
-            positionBackButton(w, h);
+            positionOverlayButtons(w, h);
         }
         if (handle == 0 || !surfaceReady || w <= 0 || h <= 0) {
             return;
@@ -637,6 +710,17 @@ public final class RfvpGameActivity extends AppCompatActivity
             backBtnVisible = hideNow;
             backBtn.setVisibility(hideNow ? View.VISIBLE : View.GONE);
         }
+        boolean movieNow = (status & 4) != 0;
+        if (movieNow != moviePlaying) {
+            moviePlaying = movieNow;
+            if (!movieNow) {
+                uiHandler.removeCallbacks(hideSkipMovieRunnable);
+                if (skipMovieBtn != null) {
+                    skipMovieBtn.setVisibility(View.GONE);
+                }
+                lastMovieTapUpMs = 0L;
+            }
+        }
 
         Choreographer.getInstance().postFrameCallback(this);
     }
@@ -661,6 +745,34 @@ public final class RfvpGameActivity extends AppCompatActivity
         if (isPinching) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 isPinching = false;
+            }
+            return true;
+        }
+
+        if (moviePlaying) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                movieDownMs = android.os.SystemClock.uptimeMillis();
+                movieDownX = e.getX();
+                movieDownY = e.getY();
+            } else if (action == MotionEvent.ACTION_UP) {
+                long now = android.os.SystemClock.uptimeMillis();
+                double downDist = Math.hypot(e.getX() - movieDownX, e.getY() - movieDownY);
+                if (downDist <= dp(32) && (now - movieDownMs) <= MOVIE_DOUBLE_TAP_MS) {
+                    if (lastMovieTapUpMs > 0
+                            && (now - lastMovieTapUpMs) <= MOVIE_DOUBLE_TAP_MS
+                            && Math.hypot(e.getX() - lastMovieTapUpX, e.getY() - lastMovieTapUpY) <= dp(80)) {
+                        if (skipMovieBtn != null) {
+                            skipMovieBtn.setVisibility(View.VISIBLE);
+                            uiHandler.removeCallbacks(hideSkipMovieRunnable);
+                            uiHandler.postDelayed(hideSkipMovieRunnable, MOVIE_SKIP_AUTO_HIDE_MS);
+                        }
+                        lastMovieTapUpMs = 0L;
+                    } else {
+                        lastMovieTapUpMs = now;
+                        lastMovieTapUpX = e.getX();
+                        lastMovieTapUpY = e.getY();
+                    }
+                }
             }
             return true;
         }

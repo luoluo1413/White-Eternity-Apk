@@ -166,6 +166,7 @@ pub unsafe extern "C" fn rfvp_android_create(
 /// Step one frame.
 /// Bit 0 (1): engine requested exit.
 /// Bit 1 (2): hidden-textbox CG viewing mode active.
+/// Bit 2 (4): cutscene movie (OP/ED) currently playing.
 #[no_mangle]
 pub unsafe extern "C" fn rfvp_android_step(handle: *mut c_void, dt_ms: u32) -> i32 {
     if handle.is_null() {
@@ -174,7 +175,8 @@ pub unsafe extern "C" fn rfvp_android_step(handle: *mut c_void, dt_ms: u32) -> i
     let app: &mut App = &mut *(handle as *mut App);
     let exit_bit = if app.host_step(dt_ms) { 1 } else { 0 };
     let hide_bit = if app.is_hide_mode() { 2 } else { 0 };
-    exit_bit | hide_bit
+    let movie_bit = if app.is_cutscene_movie() { 4 } else { 0 };
+    exit_bit | hide_bit | movie_bit
 }
 
 /// Resize the surface (physical pixels).

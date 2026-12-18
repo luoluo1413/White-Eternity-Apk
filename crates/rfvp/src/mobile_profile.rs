@@ -126,6 +126,7 @@ pub struct ScriptHintsProfile {
     pub sysbar_open_global: Option<u16>,
     pub modal_menu_global: Option<u16>,
     pub backlog_global: Option<u16>,
+    pub movie_playing_global: Option<u16>,
 }
 
 impl Default for ScriptHintsProfile {
@@ -138,6 +139,7 @@ impl Default for ScriptHintsProfile {
             sysbar_open_global: Some(151),
             modal_menu_global: Some(153),
             backlog_global: Some(208),
+            movie_playing_global: Some(298),
         }
     }
 }
