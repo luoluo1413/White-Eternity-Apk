@@ -103,4 +103,12 @@ Set-Location platform/android
 ## 开源协议与致谢
 
 - 上游引擎：[xmoezzz/rfvp](https://github.com/xmoezzz/rfvp)（采用 **MPL-2.0** 协议）
-- 本项目继续遵循 [LICENSE](LICENSE)（MPL-2.0）开源。
+- 本项目继续遵循 [LICENSE](LICENSE)（MPL-2.0）开源，署名与声明细则见 [NOTICE](NOTICE)。
+
+### 衍生移植与署名说明（Attribution）
+
+基于本项目源码文件进行修改、二次分发或移植其他 FVP 作品时，请按 **MPL-2.0** 与 [NOTICE](NOTICE) 保留原有的版权/来源声明并公开修改后的源码文件。欢迎在发布页、README 或致谢中直接复制以下声明：
+
+```markdown
+移动端原生 UI 适配与工作流基于 [White-Eternity-Apk](https://github.com/luoluo1413/White-Eternity-Apk)（[落落](https://github.com/luoluo1413)）及上游引擎 [xmoezzz/rfvp](https://github.com/xmoezzz/rfvp)（MPL-2.0）。
+```

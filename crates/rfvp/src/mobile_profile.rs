@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 luoluo1413 (https://github.com/luoluo1413/White-Eternity-Apk)
+// See NOTICE at the repository root for attribution requirements.
+
 //! Per-game mobile interaction and viewport scaling profile.
 //!
 //! Defaults target FVP visual novels with a bottom-right quick system bar (tested on

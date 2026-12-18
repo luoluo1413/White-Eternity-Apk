@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this Android porting workflow or mobile adaptation layer for another FVP game, please cite it using the metadata below."
+title: "White-Eternity-Apk: Android Mobile Adaptation for FVP (rfvp)"
+type: software
+version: "1.0.0"
+date-released: "2026-12-19"
+license: MPL-2.0
+repository-code: "https://github.com/luoluo1413/White-Eternity-Apk"
+url: "https://github.com/luoluo1413/White-Eternity-Apk"
+authors:
+  - alias: "luoluo1413"
+    name: "落落"
+keywords:
+  - android
+  - fvp
+  - rfvp
+  - rust
+  - visual-novel

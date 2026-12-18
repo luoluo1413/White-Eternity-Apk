@@ -1,0 +1,22 @@
+White-Eternity-Apk (星辰恋曲的白色永恒 Android 移植版)
+Copyright (c) 2026 luoluo1413 (落落)
+https://github.com/luoluo1413/White-Eternity-Apk
+
+This project is licensed under the Mozilla Public License, v. 2.0 (MPL-2.0).
+See LICENSE for the full license text.
+
+Upstream Engine:
+  rfvp - https://github.com/xmoezzz/rfvp (MPL-2.0)
+
+Mobile Adaptation & Porting Workflow Notice:
+  The Android mobile adaptation layer (including but not limited to
+  `crates/rfvp/src/mobile_profile.rs`, `crates/rfvp/src/mobile_input.rs`,
+  `platform/android/app/src/main/java/com/rfvp/launcher/SplashActivity.java`,
+  and the accompanying `game_profile.json` configuration workflow) is
+  authored by luoluo1413 (落落).
+
+  If you redistribute, modify, or build another FVP game port based on
+  these source files, you MUST retain this NOTICE file and all file-level
+  copyright/license headers, and make your modified MPL-2.0 source files
+  available in accordance with MPL-2.0. Attribution linking back to this
+  repository in your release notes, README, or credits is appreciated.
