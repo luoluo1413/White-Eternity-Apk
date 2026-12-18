@@ -19,6 +19,7 @@ use crate::{
 use crate::subsystem::resources::{
     graph_buff::{GraphBuff, GraphBuffLoadKind},
     prim::{Prim, PrimManager, PrimType},
+    videoplayer::{MOVIE_GROUP_PRIM_ID, MOVIE_SPRT_PRIM_ID},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -67,6 +68,12 @@ pub struct GpuPrimRenderer {
     prev_frame: Option<RenderTarget>,
     /// Whether the draw list built last samples `prev_frame`.
     wants_prev_frame: bool,
+
+    /// When the game script attaches its own movie sprite (`texture_id == -2`) inside the
+    /// active prim tree, skip the engine's fallback `MOVIE_GROUP_PRIM_ID`/`MOVIE_SPRT_PRIM_ID`
+    /// layer at `z=32767` so additive/alpha/masked overlay movies (e.g. `meffect/001.wmv`) do
+    /// not get buried behind an opaque top-level frame.
+    skip_builtin_movie_layer: bool,
 
     // Debug HUD: prim tile preview (opt-in via env)
     debug_tiles: Vec<DebugPrimTile>,
@@ -149,6 +156,7 @@ impl GpuPrimRenderer {
             mask_texture: None,
             prev_frame: None,
             wants_prev_frame: false,
+            skip_builtin_movie_layer: false,
 
             debug_tiles: Vec::new(),
             debug_tiles_enabled: false,
@@ -587,6 +595,13 @@ impl GpuPrimRenderer {
             return;
         }
         visit[prim_idx] = 1;
+
+        if self.skip_builtin_movie_layer
+            && (prim_id == MOVIE_GROUP_PRIM_ID || prim_id == MOVIE_SPRT_PRIM_ID)
+        {
+            visit[prim_idx] = 2;
+            return;
+        }
 
         let base_prim = prim_manager.get_prim_immutable(prim_id);
         if !base_prim.get_draw_flag() {
@@ -1038,6 +1053,14 @@ impl GpuPrimRenderer {
         let snow_motions = motion.snow_motions();
 
         self.prune_unloaded_graph_cache(graphs);
+
+        self.skip_builtin_movie_layer = (1..MOVIE_SPRT_PRIM_ID).any(|pid| {
+            let p = prim_manager.get_prim_immutable(pid);
+            p.get_draw_flag()
+                && p.get_type() == PrimType::PrimTypeSprt
+                && p.get_texture_id() == -2
+                && p.get_parent() >= 0
+        });
 
         // 1) draw root tree (slot 0) always
         {

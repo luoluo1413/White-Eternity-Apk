@@ -1685,19 +1685,33 @@ impl App {
 
         if let Err(e) = self.render_frame() {
             log::error!("host_step: render_frame failed: {e:?}");
+            crate::mobile_input::android_log_perf(&format!("RENDER_ERR: {e:?}"));
         }
         let t4 = Instant::now();
 
         let total_ms = (t4 - t0).as_millis();
         if total_ms >= 100 {
+            let gd = gd_read(&self.game_data);
+            let dis = gd.motion_manager.get_dissolve_type();
+            let dis_a = gd.motion_manager.get_dissolve_alpha();
+            let dis2 = gd.motion_manager.get_dissolve2_mode();
+            let dis2_a = gd.motion_manager.get_dissolve2_alpha();
+            let mov = gd.video_manager.is_playing();
+            let draws = self.prim_renderer.stats().draw_calls;
             crate::mobile_input::android_log_perf(&format!(
-                "SLOW total={}ms next={}ms vm={}ms finish={}ms render={}ms dt_in={}ms",
+                "SLOW total={}ms next={}ms vm={}ms finish={}ms render={}ms dt_in={}ms dis={:?}/{:.2} dis2={}/{:.2} mov={} draws={}",
                 total_ms,
                 (t1 - t0).as_millis(),
                 (t2 - t1).as_millis(),
                 (t3 - t2).as_millis(),
                 (t4 - t3).as_millis(),
-                dt_ms
+                dt_ms,
+                dis,
+                dis_a,
+                dis2,
+                dis2_a,
+                mov,
+                draws
             ));
         }
 

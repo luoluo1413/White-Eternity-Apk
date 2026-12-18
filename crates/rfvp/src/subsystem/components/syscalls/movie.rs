@@ -63,7 +63,13 @@ pub fn movie_play(game_data: &mut GameData, path: &Variant, flag: &Variant) -> R
             .video_manager
             .start(request, &mut game_data.motion_manager)
         {
-            Ok(()) => return Ok(Variant::True),
+            Ok(()) => {
+                #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                crate::mobile_input::android_log_bar(&format!(
+                    "MOVIE_START cand={cand} orig={path} flag_nil={is_layer_effect}"
+                ));
+                return Ok(Variant::True);
+            }
             Err(e) => {
                 log::debug!("Movie: start failed for {} (orig {}): {e:?}", cand, path);
             }
@@ -98,6 +104,10 @@ pub fn movie_state(game_data: &mut GameData, arg: &Variant) -> Result<Variant> {
 }
 
 pub fn movie_stop(game_data: &mut GameData) -> Result<Variant> {
+    #[cfg(all(target_os = "android", feature = "gpu-render"))]
+    if game_data.video_manager.is_playing() || game_data.video_manager.is_loaded() {
+        crate::mobile_input::android_log_bar("MOVIE_STOP");
+    }
     game_data.video_manager.stop(&mut game_data.motion_manager);
     // If Movie was modal, allow the engine to resume immediately.
     game_data.set_halt(false);

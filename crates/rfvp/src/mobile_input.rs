@@ -310,6 +310,7 @@ impl MobileTouchState {
             self.mode = PendingMode::RightClickRelease;
             let snap = read_script_snapshot(&profile.script_hints);
             android_log_bar(&format!("BACK_PULSE snap={:?}", snap));
+            log_tap_diag_if_abnormal(gd);
             return;
         }
 
@@ -355,6 +356,7 @@ impl MobileTouchState {
         }
 
         if phase == 0 {
+            log_tap_diag_if_abnormal(gd);
             if snap.modal_menu {
                 self.release_stale_left(gd);
                 let cur_x = gd.inputs_manager.get_cursor_x();
@@ -482,5 +484,32 @@ impl MobileTouchState {
             }
             _ => false,
         }
+    }
+}
+
+fn log_tap_diag_if_abnormal(gd: &GameData) {
+    let dis = gd.motion_manager.get_dissolve_type();
+    let dis2 = gd.motion_manager.get_dissolve2_mode();
+    let mov = gd.video_manager.is_playing();
+    if dis == crate::subsystem::resources::motion_manager::DissolveType::Static || dis2 != 0 || mov
+    {
+        let dis_a = gd.motion_manager.get_dissolve_alpha();
+        let cid = gd.motion_manager.get_dissolve_color_id();
+        let dis2_a = gd.motion_manager.get_dissolve2_alpha();
+        let root = gd.motion_manager.prim_manager().get_custom_root_prim_id();
+        let (g17, g24, g162, g298, g303) = match GLOBAL.lock() {
+            Ok(g) => (
+                g.get(17).cloned(),
+                g.get(24).cloned(),
+                g.get(162).cloned(),
+                g.get(298).cloned(),
+                g.get(303).cloned(),
+            ),
+            Err(_) => (None, None, None, None, None),
+        };
+        android_log_bar(&format!(
+            "TAP_DIAG dis={:?}/{:.2} cid={} dis2={}/{:.2} mov={} root={} g17={:?} g24={:?} g162={:?} g298={:?} g303={:?}",
+            dis, dis_a, cid, dis2, dis2_a, mov, root, g17, g24, g162, g298, g303
+        ));
     }
 }

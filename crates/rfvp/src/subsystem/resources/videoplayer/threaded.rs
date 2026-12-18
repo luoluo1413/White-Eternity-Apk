@@ -279,27 +279,59 @@ impl WmvPlayback {
                     Ok(f) => f,
                     Err(e) => {
                         log::warn!("WMV decode: open failed: {e:?}");
+                        #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                        crate::mobile_input::android_log_bar(&format!(
+                            "MOVIE_VIDEO open_err: {e:?}"
+                        ));
                         return;
                     }
                 };
 
                 let mut dec = match wmv_decoder::AsfWmv2Decoder::open(std::io::BufReader::new(f)) {
-                    Ok(d) => d,
+                    Ok(d) => {
+                        #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                        {
+                            let info = d.video_stream_info();
+                            crate::mobile_input::android_log_bar(&format!(
+                                "MOVIE_VIDEO open_ok {}x{}",
+                                info.width, info.height
+                            ));
+                        }
+                        d
+                    }
                     Err(e) => {
                         log::warn!("WMV decode: AsfWmv2Decoder::open failed: {e:?}");
+                        #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                        crate::mobile_input::android_log_bar(&format!(
+                            "MOVIE_VIDEO dec_open_err: {e:?}"
+                        ));
                         return;
                     }
                 };
 
+                let mut frame_count: u64 = 0;
                 while !stop.load(Ordering::Relaxed) {
                     let fr = match dec.next_frame() {
                         Ok(Some(fr)) => fr,
                         Ok(None) => break,
                         Err(e) => {
                             log::warn!("WMV decode: next_frame failed: {e:?}");
+                            #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                            crate::mobile_input::android_log_bar(&format!(
+                                "MOVIE_VIDEO frame_err n={frame_count}: {e:?}"
+                            ));
                             break;
                         }
                     };
+
+                    if frame_count == 0 {
+                        #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                        crate::mobile_input::android_log_bar(&format!(
+                            "MOVIE_VIDEO first_frame pts_ms={}",
+                            fr.pts_ms
+                        ));
+                    }
+                    frame_count += 1;
 
                     if stop.load(Ordering::Relaxed) {
                         break;
@@ -319,6 +351,10 @@ impl WmvPlayback {
                         break;
                     }
                 }
+                #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                crate::mobile_input::android_log_bar(&format!(
+                    "MOVIE_VIDEO eof frames={frame_count}"
+                ));
             });
         }
 
