@@ -219,6 +219,13 @@ impl NvsgTexture {
     ) -> Result<()> {
         let decode_t0 = std::time::Instant::now();
         let _decode_guard = scopeguard_log(self.name.clone(), decode_t0, buff.len());
+        // Unwrap WIMG + 32-byte NVSG wrappers prepended onto untouched `hzc1` entries
+        // (e.g. 8-bit dissolve masks `graph/diss*` and 1-bit `gaiji_*` glyphs).
+        let buff = if buff.len() >= 40 && &buff[..4] == b"WIMG" && buff[36..40] == HZC1_SIGNATURE {
+            &buff[36..]
+        } else {
+            buff
+        };
         // Slimmed packs keep the original 32-byte NVSG header (so offset/u/v/entry_count
         // survive) and only swap the pixel payload for WebP. `WIMG` = single picture,
         // `WMP2` = the same header followed by a WMPK multi-frame container.

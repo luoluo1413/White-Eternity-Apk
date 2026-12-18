@@ -452,6 +452,11 @@ impl Context {
                 Ok(result) => result,
                 Err(e) => {
                     log::error!("syscall error: {}", e);
+                    #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                    crate::mobile_input::android_log_bar(&format!(
+                        "SYSCALL_ERR {} -> {}",
+                        syscall.name, e
+                    ));
                     Variant::Nil
                 }
             };
