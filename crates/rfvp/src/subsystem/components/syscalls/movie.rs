@@ -43,17 +43,11 @@ pub fn movie_play(game_data: &mut GameData, path: &Variant, flag: &Variant) -> R
 
     let (w, h) = (game_data.get_width() as u32, game_data.get_height() as u32);
 
-    let mode = if is_layer_effect {
-        MovieMode::LayerNoAudio
-    } else {
-        MovieMode::ModalWithAudio
-    };
-
-    let audio = if matches!(mode, MovieMode::ModalWithAudio) {
-        Some(game_data.audio_manager())
-    } else {
-        None
-    };
+    let mode = MovieMode::ModalWithAudio;
+    // Always attach the audio manager even when `flag == nil`: titles such as White Eternity
+    // invoke `Movie("movei/01.wmv", nil)` for the OP/ED and expect its WMA soundtrack to play,
+    // while video-only effect overlays (e.g. `meffect/001.wmv`) have no audio stream and stay silent.
+    let audio = Some(game_data.audio_manager());
 
     for cand in movie_path_candidates(path) {
         let cand = normalize_vfs_path(&cand);

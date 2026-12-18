@@ -245,10 +245,19 @@ impl WmvPlayback {
                         match start_wma_pcm_stream(am, &wmv_path, &stop_flag) {
                             Ok(control) => (None, Some(control)),
                             Err(e) => {
-                                log::warn!(
-                                    "WMV audio streaming failed; using whole-clip decode: {e:?}"
-                                );
-                                (decode_wmv_audio_to_wav_bytes_fallback(&wmv_path), None)
+                                let msg = format!("{e:?}");
+                                #[cfg(all(target_os = "android", feature = "gpu-render"))]
+                                crate::mobile_input::android_log_bar(&format!(
+                                    "MOVIE_AUDIO stream_err: {msg}"
+                                ));
+                                if msg.contains("No supported WMA") {
+                                    (None, None)
+                                } else {
+                                    log::warn!(
+                                        "WMV audio streaming failed; using whole-clip decode: {e:?}"
+                                    );
+                                    (decode_wmv_audio_to_wav_bytes_fallback(&wmv_path), None)
+                                }
                             }
                         }
                     }
@@ -1074,8 +1083,16 @@ fn play_movie_audio(audio: &AudioManager) -> bool {
         Tween::default(),
         &vfs,
     );
-    if let Err(e) = &started {
-        log::warn!("Movie audio could not be played: {e:?}");
+    match &started {
+        Ok(()) => {
+            #[cfg(all(target_os = "android", feature = "gpu-render"))]
+            crate::mobile_input::android_log_bar("MOVIE_AUDIO play=ok");
+        }
+        Err(e) => {
+            log::warn!("Movie audio could not be played: {e:?}");
+            #[cfg(all(target_os = "android", feature = "gpu-render"))]
+            crate::mobile_input::android_log_bar(&format!("MOVIE_AUDIO play_err: {e:?}"));
+        }
     }
     started.is_ok()
 }
@@ -1110,6 +1127,10 @@ fn start_wma_pcm_stream(
     let control = stream.control();
     // Fails here, before the movie starts, if the backend cannot take a stream.
     am.load_pcm_stream(AudioStreamId::MOVIE, AudioByteStream::new(Box::new(stream)))?;
+    #[cfg(all(target_os = "android", feature = "gpu-render"))]
+    crate::mobile_input::android_log_bar(&format!(
+        "MOVIE_AUDIO stream_ok sr={sample_rate} ch={channels}"
+    ));
 
     let stop = Arc::clone(stop_flag);
     std::thread::Builder::new()

@@ -20,7 +20,7 @@ android {
         applicationId = "com.rfvp.launcher"
         minSdk = 28
         targetSdk = 35
-        versionCode = 47
+        versionCode = 48
         versionName = "v1.0.0"
 
         ndk {
