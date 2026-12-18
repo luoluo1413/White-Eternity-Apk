@@ -1,0 +1,27 @@
+{
+  "system_bar": {
+    "enabled": true,
+    "enlarge_scale": 1.7,
+    "pivot": [1920.0, 1080.0],
+    "sprite_size_min": 28.0,
+    "sprite_size_max": 34.0,
+    "origin_min": [1675.0, 995.0],
+    "enlarged_zone": [1500, 935, 1915, 1075],
+    "cancel_margin_x": 10,
+    "cancel_margin_y": 5,
+    "retracted_nudge_y": 1016
+  },
+  "gestures": {
+    "pinch_to_wheel": true,
+    "back_sends_right_click_and_esc": true
+  },
+  "script_hints": {
+    "sysbar_group_prim": 349,
+    "sysbar_id_global": 122,
+    "sysbar_hover_global": 124,
+    "hide_mode_global": 125,
+    "sysbar_open_global": 151,
+    "modal_menu_global": 153,
+    "backlog_global": 208
+  }
+}

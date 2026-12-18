@@ -1,0 +1,583 @@
+package com.rfvp.launcher;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.io.File;
+import java.util.ArrayDeque;
+import java.util.Locale;
+import java.util.List;
+
+/**
+ * Minimal launcher UI:
+ * - Shows imported games as a scrollable grid.
+ * - Import: select a directory (SAF), then record a direct path in no-copy mode.
+ * - Run: taps a tile -> writes launch.json -> starts GameActivity.
+ */
+public final class LauncherActivity extends AppCompatActivity implements GameAdapter.Listener {
+
+    private static final String SETTINGS_NAME = "rfvp_settings";
+    private static final String TEXT_HIDPI_KEY = "text_hidpi_enabled";
+    private static final int MAX_SCAN_DEPTH = 4;
+    private static final int MAX_SCAN_DIRS = 20000;
+    private static final long SCAN_TIMEOUT_MS = 20000L;
+
+    private static final String ALL_FILES_PROMPTED_KEY = "all_files_prompted";
+    /** Last game the user started, so a second launch can skip the library. */
+    private static final String LAST_ROOT_KEY = "last_game_root";
+    private static final String LAST_NLS_KEY = "last_game_nls";
+    /** The only encoding this build ships with; the picker is no longer shown. */
+    private static final String DEFAULT_NLS = "gbk";
+    /** When true (default) the app boots straight into the last game. */
+    private static final String AUTO_LAUNCH_KEY = "auto_launch_last";
+
+    /** Well known locations scanned on first launch (no folder picker needed). */
+    private static final String[] AUTO_IMPORT_DIRS = new String[] {
+            "/sdcard/StarWhite",
+            "/sdcard/0StarWhite",
+            "/sdcard/Download/StarWhite",
+            "/sdcard/Games/StarWhite"
+    };
+
+    private GameLibrary library;
+    private GameAdapter adapter;
+    private RecyclerView grid;
+    private View onboarding;
+
+    private final ActivityResultLauncher<Uri> openTreeLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::onImportTreeSelected);
+
+    private final ActivityResultLauncher<String[]> legacyStoragePermissionLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.RequestMultiplePermissions(),
+                    result -> {
+                        boolean readGranted = Boolean.TRUE.equals(
+                                result.get(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        );
+                        boolean writeGranted = Boolean.TRUE.equals(
+                                result.get(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        );
+
+                        if (readGranted && writeGranted) {
+                            openTreeLauncher.launch(null);
+                        } else {
+                            Toast.makeText(
+                                    this,
+                                    "Storage access is required for no-copy import.",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    }
+            );
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // A game is still running behind us: a standard launch would put the library on top of it.
+        // Get out of the way so the session comes back to the front.
+        if (RfvpGameActivity.liveSession() != null) {
+            finish();
+            return;
+        }
+
+        setContentView(R.layout.activity_launcher);
+
+        library = new GameLibrary(this);
+
+        RecyclerView rv = findViewById(R.id.game_grid);
+        rv.setLayoutManager(new GridLayoutManager(this, 3));
+        adapter = new GameAdapter(this);
+        rv.setAdapter(adapter);
+        grid = rv;
+        onboarding = findViewById(R.id.onboarding);
+
+        Button importBtn = findViewById(R.id.btn_import);
+        importBtn.setOnClickListener(v -> startImportFlow());
+
+        Button onboardImport = findViewById(R.id.btn_onboard_import);
+        onboardImport.setOnClickListener(v -> startImportFlow());
+        Button onboardRescan = findViewById(R.id.btn_onboard_rescan);
+        onboardRescan.setOnClickListener(v -> {
+            autoImportKnownFolders();
+            refresh();
+        });
+
+        SwitchCompat textHidpiSwitch = findViewById(R.id.switch_text_hidpi);
+        boolean textHidpiEnabled = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                .getBoolean(TEXT_HIDPI_KEY, false);
+        textHidpiSwitch.setChecked(textHidpiEnabled);
+        textHidpiSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(TEXT_HIDPI_KEY, isChecked)
+                        .apply()
+        );
+
+
+        refresh();
+        if (!maybeExtractEmbeddedData()) {
+            autoImportKnownFolders();
+        }
+        maybeAutoLaunchLastGame();
+    }
+
+    /**
+     * 首次启动时解包内置数据（如果 APK 里带了 data.zip）。
+     *
+     * @return true 表示已经开始解包，调用方不要再立即扫描目录。
+     */
+    private boolean maybeExtractEmbeddedData() {
+        final File target = new File(getExternalFilesDir(null), "StarWhite");
+        if (EmbeddedData.isInstalled(target) || !EmbeddedData.hasPayload(this)) {
+            return false;
+        }
+
+        final TextView label = new TextView(this);
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(
+                this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(label);
+        box.addView(bar);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.extract_title)
+                .setView(box)
+                .setCancelable(false)
+                .create();
+        dialog.show();
+
+        new Thread(() -> {
+            try {
+                EmbeddedData.extract(this, target, (done, total) -> runOnUiThread(() -> {
+                    label.setText(android.text.format.Formatter.formatFileSize(this, done)
+                            + " / " + android.text.format.Formatter.formatFileSize(this, total));
+                    bar.setProgress(total <= 0 ? 0 : (int) (done * 1000L / total));
+                }));
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    autoImportKnownFolders();
+                    refresh();
+                });
+            } catch (Exception exc) {
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    Toast.makeText(this, getString(R.string.extract_failed, exc.getMessage()),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "embedded-data").start();
+        return true;
+    }
+
+    /**
+     * Skip the library when the user already picked a game once.
+     *
+     * The game activity is started on top of this one, so quitting the game lands back on the
+     * list instead of the home screen.
+     */
+    private void maybeAutoLaunchLastGame() {
+        android.content.SharedPreferences sp = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE);
+        if (!sp.getBoolean(AUTO_LAUNCH_KEY, true)) {
+            return;
+        }
+        String root = sp.getString(LAST_ROOT_KEY, null);
+        if (root == null || root.isEmpty()) {
+            return;
+        }
+        java.io.File dir = new java.io.File(root);
+        if (!dir.isDirectory()) {
+            return;
+        }
+        String nls = sp.getString(LAST_NLS_KEY, DEFAULT_NLS);
+        try {
+            LaunchConfig.write(this, root, nls);
+            startActivity(new Intent(this, RfvpGameActivity.class));
+        } catch (Throwable ignored) {
+            // Fall through to the library; the user can pick the game manually.
+        }
+    }
+
+    /**
+     * Pick up a game that was pushed to a well known path, so a fresh install is
+     * usable without walking the folder picker.
+     */
+    private void autoImportKnownFolders() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && !Environment.isExternalStorageManager()) {
+            boolean alreadyPrompted = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                    .getBoolean(ALL_FILES_PROMPTED_KEY, false);
+            if (!alreadyPrompted) {
+                getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(ALL_FILES_PROMPTED_KEY, true)
+                        .apply();
+                showAllFilesAccessPrompt();
+            }
+            return;
+        }
+
+        new Thread(() -> {
+            boolean changed = false;
+            for (String path : AUTO_IMPORT_DIRS) {
+                try {
+                    File dir = new File(path);
+                    if (!dir.isDirectory()) continue;
+                    if (library.hasRootPath(dir.getAbsolutePath())) continue;
+                    if (GameLibrary.findHcbIn(dir) == null) continue;
+                    library.addAutoImportedGame(dir, DEFAULT_NLS);
+                    changed = true;
+                } catch (Throwable ignored) {
+                    // Keep scanning the remaining candidates.
+                }
+            }
+            // Nothing at the well known spots: the archive was probably unpacked somewhere else,
+            // so walk the storage once and look for a folder that holds the game data.
+            if (!changed) {
+                changed = scanStorageForGame();
+            }
+            if (changed) {
+                runOnUiThread(this::refresh);
+            }
+            runOnUiThread(this::maybeAutoLaunchSingleGame);
+        }, "rfvp-autoscan").start();
+    }
+
+    /**
+     * Walk the shared storage looking for the game data.
+     *
+     * The APK cannot learn the folder it was installed from (ApplicationInfo.sourceDir points into
+     * /data/app), so a search is the only way to find a custom unpack location such as
+     * Download/SomeName/StarWhite. Directory listing only: no file is opened, and the walk is
+     * bounded by depth, entry count and wall clock so a fresh start never hangs.
+     */
+    private boolean scanStorageForGame() {
+        File root = Environment.getExternalStorageDirectory();
+        if (root == null || !root.isDirectory()) {
+            return false;
+        }
+        final TextView status = findViewById(R.id.tv_scan_status);
+        if (status != null) {
+            runOnUiThread(() -> status.setText(R.string.scan_running));
+        }
+
+        ArrayDeque<Object[]> queue = new ArrayDeque<>();
+        queue.add(new Object[] { root, 0 });
+        int visited = 0;
+        long deadline = System.currentTimeMillis() + SCAN_TIMEOUT_MS;
+        boolean changed = false;
+
+        while (!queue.isEmpty()) {
+            Object[] item = queue.poll();
+            File dir = (File) item[0];
+            int depth = (Integer) item[1];
+            if (++visited > MAX_SCAN_DIRS) break;
+            if ((visited & 0x3F) == 0 && System.currentTimeMillis() > deadline) break;
+
+            File[] kids = dir.listFiles();
+            if (kids == null) continue;
+
+            if (looksLikeGameDir(kids)) {
+                try {
+                    String path = dir.getAbsolutePath();
+                    if (!library.hasRootPath(path)) {
+                        library.addAutoImportedGame(dir, DEFAULT_NLS);
+                        changed = true;
+                    }
+                } catch (Throwable ignored) {
+                    // A bad candidate must not stop the search.
+                }
+            }
+
+            if (depth >= MAX_SCAN_DEPTH) continue;
+            for (File kid : kids) {
+                if (!kid.isDirectory()) continue;
+                String name = kid.getName();
+                if (name == null || name.isEmpty() || name.startsWith(".")) continue;
+                if (name.equalsIgnoreCase("Android") || name.equalsIgnoreCase("LOST.DIR")) continue;
+                queue.add(new Object[] { kid, depth + 1 });
+            }
+        }
+
+        final boolean found = changed;
+        if (status != null) {
+            runOnUiThread(() -> status.setText(found ? R.string.scan_found : R.string.scan_none));
+        }
+        return changed;
+    }
+
+    /** A folder holds the game when the script pack or the two big data packs are inside. */
+    private static boolean looksLikeGameDir(File[] kids) {
+        boolean hasGraphBs = false;
+        boolean hasVoice = false;
+        for (File kid : kids) {
+            if (!kid.isFile()) continue;
+            String name = kid.getName().toLowerCase(Locale.ROOT);
+            if ((name.endsWith(".bch") || name.endsWith(".hcb") || name.endsWith(".chb"))
+                    && kid.length() > 1024L * 1024L) {
+                return true;
+            }
+            if (name.equals("graph_bs.bin")) {
+                hasGraphBs = true;
+            } else if (name.equals("voice.bin")) {
+                hasVoice = true;
+            }
+        }
+        return hasGraphBs && hasVoice;
+    }
+
+    /**
+     * If the library ends up with exactly one game and the stored last-game path is gone, start it
+     * so tapping the icon goes straight into the game.
+     */
+    private void maybeAutoLaunchSingleGame() {
+        if (RfvpGameActivity.liveSession() != null) {
+            return;
+        }
+        android.content.SharedPreferences sp = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE);
+        if (!sp.getBoolean(AUTO_LAUNCH_KEY, true)) {
+            return;
+        }
+        String root = sp.getString(LAST_ROOT_KEY, null);
+        if (root != null && !root.isEmpty() && new java.io.File(root).isDirectory()) {
+            return; // already handled by maybeAutoLaunchLastGame()
+        }
+        List<GameEntry> entries = library.load();
+        if (entries.size() != 1) {
+            return;
+        }
+        GameEntry only = entries.get(0);
+        sp.edit()
+                .putString(LAST_ROOT_KEY, only.rootPath)
+                .putString(LAST_NLS_KEY, only.nls)
+                .apply();
+        try {
+            LaunchConfig.write(this, only.rootPath, only.nls);
+            startActivity(new Intent(this, RfvpGameActivity.class));
+        } catch (Throwable ignored) {
+            // Stay on the list.
+        }
+    }
+
+    private void refresh() {
+        List<GameEntry> entries = library.load();
+        // The engine prefers *.bch over *.hcb, so make sure a translated
+        // *.chb always has its *.bch alias whenever the list is refreshed.
+        for (GameEntry entry : entries) {
+            if (entry != null && entry.rootPath != null) {
+                GameLibrary.ensurePatchAlias(new java.io.File(entry.rootPath));
+            }
+        }
+        adapter.setItems(entries);
+        // No game yet: show the first-run guide instead of an empty grid.
+        if (grid != null && onboarding != null) {
+            boolean empty = entries.isEmpty();
+            onboarding.setVisibility(empty ? View.VISIBLE : View.GONE);
+            grid.setVisibility(empty ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    private void startImportFlow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                showAllFilesAccessPrompt();
+                return;
+            }
+            openTreeLauncher.launch(null);
+            return;
+        }
+
+        if (!hasLegacyStorageAccess()) {
+            legacyStoragePermissionLauncher.launch(new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+            });
+            return;
+        }
+
+        openTreeLauncher.launch(null);
+    }
+
+    private boolean hasLegacyStorageAccess() {
+        return ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+                && ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void showAllFilesAccessPrompt() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.allfiles_title)
+                .setMessage(R.string.allfiles_msg)
+                .setPositiveButton(R.string.allfiles_open, (d, w) -> {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Throwable t) {
+                        // Fallback to generic all-files access settings.
+                        Intent i = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                        startActivity(i);
+                    }
+                })
+                .setNegativeButton(R.string.allfiles_cancel, null)
+                .show();
+    }
+
+    private void onImportTreeSelected(@Nullable Uri treeUri) {
+        if (treeUri == null) {
+            return;
+        }
+
+        // Persist permission so we can re-import / retry if needed.
+        final int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        try {
+            getContentResolver().takePersistableUriPermission(treeUri, flags);
+        } catch (Throwable ignored) {
+            // Some providers may not support persistable perms; direct-path import may still work.
+        }
+
+        Toast.makeText(this, "Importing...", Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            try {
+                GameLibrary.ImportedGameDraft draft = library.importFromTreeUri(treeUri);
+                runOnUiThread(() -> addWithDefaultNls(draft));
+            } catch (Throwable t) {
+                library.cleanupPartialImport();
+                runOnUiThread(() -> Toast.makeText(this, "Import failed: " + t.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }, "rfvp-import").start();
+    }
+
+    /**
+     * This build targets a single known Chinese localization, so the text encoding is fixed to
+     * GBK instead of asking the player to choose one.
+     */
+    private void addWithDefaultNls(GameLibrary.ImportedGameDraft draft) {
+        if (draft == null) return;
+        try {
+            GameEntry e = library.addImportedGame(draft, DEFAULT_NLS);
+            Toast.makeText(this, getString(R.string.toast_imported, e.title), Toast.LENGTH_SHORT).show();
+            refresh();
+            maybeAutoLaunchSingleGame();
+        } catch (Throwable t) {
+            library.cleanupPartialImport();
+            Toast.makeText(this, getString(R.string.toast_import_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showNlsPickerThenAdd(GameLibrary.ImportedGameDraft draft) {
+        if (draft == null) return;
+
+        final String[] labels = new String[] { "Shift-JIS (sjis)", "GBK (gbk)", "UTF-8 (utf8)" };
+        final String[] values = new String[] { "sjis", "gbk", "utf8" };
+
+        final int[] chosen = new int[] { 1 }; // default gbk (Chinese localizations)
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.nls_title)
+                .setSingleChoiceItems(labels, 1, (d, which) -> chosen[0] = which)
+                .setPositiveButton(R.string.nls_ok, (d, w) -> {
+                    try {
+                        GameEntry e = library.addImportedGame(draft, values[Math.max(0, Math.min(chosen[0], values.length - 1))]);
+                        Toast.makeText(this, getString(R.string.toast_imported, e.title), Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } catch (Throwable t) {
+                        library.cleanupPartialImport();
+                        Toast.makeText(this, getString(R.string.toast_import_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.nls_cancel, (d, w) -> {
+                    // Keep behavior deterministic: if user cancels, default to gbk.
+                    try {
+                        GameEntry e = library.addImportedGame(draft, DEFAULT_NLS);
+                        Toast.makeText(this, getString(R.string.toast_imported, e.title), Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } catch (Throwable t) {
+                        library.cleanupPartialImport();
+                        Toast.makeText(this, getString(R.string.toast_import_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setCancelable(false)
+                .show();
+    }
+
+    @Override
+    public void onGameClicked(GameEntry e) {
+        try {
+            // Remember the choice so the next launch can skip this list.
+            getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(LAST_ROOT_KEY, e.rootPath)
+                    .putString(LAST_NLS_KEY, e.nls)
+                    .apply();
+
+            // Write launch config that native code can read on startup.
+            LaunchConfig.write(this, e.rootPath, e.nls);
+
+            Intent it = new Intent(this, RfvpGameActivity.class);
+            startActivity(it);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Failed to start: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onGameLongPressed(GameEntry e) {
+        if (e == null) return;
+
+        final String[] labels = new String[] { "Shift-JIS (sjis)", "GBK (gbk)", "UTF-8 (utf8)" };
+        final String[] values = new String[] { "sjis", "gbk", "utf8" };
+
+        int initial = 0;
+        if ("gbk".equalsIgnoreCase(e.nls)) initial = 1;
+        else if ("utf8".equalsIgnoreCase(e.nls)) initial = 2;
+
+        final int[] chosen = new int[] { initial };
+
+        new AlertDialog.Builder(this)
+                .setTitle("Change NLS")
+                .setSingleChoiceItems(labels, initial, (d, which) -> chosen[0] = which)
+                .setPositiveButton(R.string.nls_ok, (d, w) -> {
+                    try {
+                        String nls = values[Math.max(0, Math.min(chosen[0], values.length - 1))];
+                        library.updateGameNls(e.id, nls);
+                        Toast.makeText(this, "Updated NLS: " + nls, Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } catch (Throwable t) {
+                        Toast.makeText(this, "Failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.allfiles_cancel, null)
+                .show();
+    }
+}

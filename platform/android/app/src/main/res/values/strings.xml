@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">星辰恋曲的白色永恒</string>
+
+    <string name="btn_import">导入游戏</string>
+    <string name="text_hidpi">文本高分辨率</string>
+
+    <string name="onboard_title">先把游戏数据放进手机</string>
+    <string name="onboard_step1">1. 把安装包里的 StarWhite 文件夹整个复制到手机存储的根目录——就是打开文件管理、进到最外层、能看到 Android、DCIM 这些文件夹的那一层。不要把它整个塞进别的文件夹里。</string>
+    <string name="onboard_step2">2. 放好之后回到这里，点下面的「导入游戏」。</string>
+    <string name="onboard_step3">3. 允许「所有文件访问」权限。</string>
+    <string name="onboard_import">导入游戏</string>
+    <string name="onboard_rescan">我已经放了，重新扫描</string>
+
+    <string name="allfiles_title">需要存储权限</string>
+    <string name="allfiles_msg">要直接读取 StarWhite 里的游戏数据，需要「所有文件访问」权限。数据只在本机读取，不会上传。</string>
+    <string name="allfiles_open">去设置</string>
+    <string name="allfiles_cancel">取消</string>
+
+    <string name="scan_running">正在查找游戏数据…</string>
+    <string name="scan_found">找到了，已自动导入。</string>
+    <string name="scan_none">没找到，请按上面的步骤放好，再点「导入游戏」。</string>
+
+    <string name="nls_title">这个游戏用什么编码</string>
+    <string name="nls_ok">确定</string>
+    <string name="nls_cancel">取消</string>
+    <string name="toast_imported">已导入：%1$s</string>
+    <string name="toast_import_failed">导入失败：%1$s</string>
+
+    <string name="extract_title">正在安装游戏数据</string>
+    <string name="extract_failed">解压失败：%1$s</string>
+</resources>
