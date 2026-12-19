@@ -217,8 +217,6 @@ impl NvsgTexture {
         buff: &[u8],
         type_callback: F,
     ) -> Result<()> {
-        let decode_t0 = std::time::Instant::now();
-        let _decode_guard = scopeguard_log(self.name.clone(), decode_t0, buff.len());
         // Unwrap WIMG + 32-byte NVSG wrappers prepended onto untouched `hzc1` entries
         // (e.g. 8-bit dissolve masks `graph/diss*` and 1-bit `gaiji_*` glyphs).
         let buff = if buff.len() >= 40 && &buff[..4] == b"WIMG" && buff[36..40] == HZC1_SIGNATURE {
@@ -231,6 +229,30 @@ impl NvsgTexture {
         // `WMP2` = the same header followed by a WMPK multi-frame container.
         #[cfg(feature = "image-formats")]
         if buff.len() >= 36 && (&buff[..4] == b"WIMG" || &buff[..4] == b"WMP2") {
+            #[cfg(not(feature = "no_std"))]
+            let cache_key = SlimCacheKey::from_bytes(buff);
+            #[cfg(not(feature = "no_std"))]
+            if let Some(cached) = slim_cache_get(cache_key) {
+                if !type_callback(cached.typ) {
+                    bail!("Unexpected picture where a texture was requested");
+                }
+                self.unknown1 = cached.unknown1;
+                self.typ = cached.typ;
+                self.width = cached.width;
+                self.height = cached.height;
+                self.offset_x = cached.offset_x;
+                self.offset_y = cached.offset_y;
+                self.u = cached.u;
+                self.v = cached.v;
+                self.entry_count = cached.entry_count;
+                self.unknown3 = cached.unknown3;
+                self.unknown4 = cached.unknown4;
+                self.outlen = cached.outlen;
+                self.slices = cached.slices;
+                self.predecoded = cached.predecoded;
+                return Ok(());
+            }
+
             let hdr = &buff[4..36];
             if hdr[..4] != NVSG_SIGNATURE {
                 bail!("Invalid slim texture header");
@@ -259,10 +281,36 @@ impl NvsgTexture {
                 let img = image::load_from_memory(payload).map_err(|e| {
                     anyhow::anyhow!("slim picture decode failed ({} bytes): {e}", payload.len())
                 })?;
+                let img = if orig_typ == 0 { swap_rb(img) } else { img };
                 self.typ = TextureType::Single32Bit;
                 self.entry_count = 1;
                 self.slices.clear();
-                self.predecoded = Some(if orig_typ == 0 { swap_rb(img) } else { img });
+                self.outlen = None;
+                #[cfg(not(feature = "no_std"))]
+                {
+                    let approx_bytes = img.as_bytes().len();
+                    slim_cache_put(
+                        cache_key,
+                        CachedSlimTexture {
+                            unknown1: self.unknown1,
+                            typ: self.typ,
+                            width: self.width,
+                            height: self.height,
+                            offset_x: self.offset_x,
+                            offset_y: self.offset_y,
+                            u: self.u,
+                            v: self.v,
+                            entry_count: self.entry_count,
+                            unknown3: self.unknown3,
+                            unknown4: self.unknown4,
+                            outlen: self.outlen,
+                            slices: Vec::new(),
+                            predecoded: Some(img.clone()),
+                            approx_bytes,
+                        },
+                    );
+                }
+                self.predecoded = Some(img);
                 return Ok(());
             }
 
@@ -282,21 +330,98 @@ impl NvsgTexture {
                     bail!("Unexpected picture where a texture was requested");
                 }
                 let mut pos = table_end;
-                self.typ = TextureType::Multi32Bit;
-                self.width = u16::try_from(w).unwrap_or(u16::MAX);
-                self.height = u16::try_from(h).unwrap_or(u16::MAX);
-                self.entry_count = u32::try_from(frames)?;
-                self.slices.clear();
+                let mut frame_slices: Vec<&[u8]> = Vec::with_capacity(frames);
                 for i in 0..frames {
                     let len = self.read_u32le(payload, 16 + i * 4)? as usize;
                     if pos + len > payload.len() {
                         bail!("WMPK frame out of range");
                     }
-                    let img = image::load_from_memory(&payload[pos..pos + len])?;
+                    frame_slices.push(&payload[pos..pos + len]);
                     pos += len;
-                    self.slices.push(if orig_typ == 0 { swap_rb(img) } else { img }.to_rgba8().into_raw());
                 }
+                #[cfg(not(feature = "no_std"))]
+                let decoded_slices: Vec<Vec<u8>> = if frames >= 2 {
+                    let workers = frames.min(4);
+                    let chunk_size = (frames + workers - 1) / workers;
+                    let results: Vec<Result<Vec<Vec<u8>>>> = std::thread::scope(|s| {
+                        let handles: Vec<_> = frame_slices
+                            .chunks(chunk_size)
+                            .map(|chunk| {
+                                s.spawn(move || -> Result<Vec<Vec<u8>>> {
+                                    let mut out = Vec::with_capacity(chunk.len());
+                                    for data in chunk {
+                                        let img = image::load_from_memory(data)?;
+                                        let img = if orig_typ == 0 { swap_rb(img) } else { img };
+                                        out.push(img.to_rgba8().into_raw());
+                                    }
+                                    Ok(out)
+                                })
+                            })
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| {
+                                h.join().unwrap_or_else(|_| {
+                                    Err(anyhow::anyhow!("WMP2 decode thread panicked"))
+                                })
+                            })
+                            .collect()
+                    });
+                    let mut all = Vec::with_capacity(frames);
+                    for r in results {
+                        all.extend(r?);
+                    }
+                    all
+                } else {
+                    let mut all = Vec::with_capacity(frames);
+                    for data in &frame_slices {
+                        let img = image::load_from_memory(data)?;
+                        let img = if orig_typ == 0 { swap_rb(img) } else { img };
+                        all.push(img.to_rgba8().into_raw());
+                    }
+                    all
+                };
+                #[cfg(feature = "no_std")]
+                let decoded_slices: Vec<Vec<u8>> = {
+                    let mut all = Vec::with_capacity(frames);
+                    for data in &frame_slices {
+                        let img = image::load_from_memory(data)?;
+                        let img = if orig_typ == 0 { swap_rb(img) } else { img };
+                        all.push(img.to_rgba8().into_raw());
+                    }
+                    all
+                };
+                self.typ = TextureType::Multi32Bit;
+                self.width = u16::try_from(w).unwrap_or(u16::MAX);
+                self.height = u16::try_from(h).unwrap_or(u16::MAX);
+                self.entry_count = u32::try_from(frames)?;
+                self.predecoded = None;
                 self.outlen = Some(w * h * 4 * frames);
+                #[cfg(not(feature = "no_std"))]
+                {
+                    let approx_bytes: usize = decoded_slices.iter().map(|s| s.len()).sum();
+                    slim_cache_put(
+                        cache_key,
+                        CachedSlimTexture {
+                            unknown1: self.unknown1,
+                            typ: self.typ,
+                            width: self.width,
+                            height: self.height,
+                            offset_x: self.offset_x,
+                            offset_y: self.offset_y,
+                            u: self.u,
+                            v: self.v,
+                            entry_count: self.entry_count,
+                            unknown3: self.unknown3,
+                            unknown4: self.unknown4,
+                            outlen: self.outlen,
+                            slices: decoded_slices.clone(),
+                            predecoded: None,
+                            approx_bytes,
+                        },
+                    );
+                }
+                self.slices = decoded_slices;
                 return Ok(());
             }
 
@@ -1158,29 +1283,112 @@ mod tests {
     }
 }
 
-/// Logs how long one texture took to load. Temporary diagnostic for the dialogue stutter.
-fn scopeguard_log(name: alloc::string::String, t0: std::time::Instant, len: usize) -> DecodeTimer {
-    DecodeTimer { name, t0, len }
-}
+#[cfg(all(feature = "image-formats", not(feature = "no_std")))]
+mod slim_cache {
+    use super::{DynamicImage, TextureType};
+    use std::collections::VecDeque;
+    use std::sync::{Mutex, OnceLock};
 
-struct DecodeTimer {
-    name: alloc::string::String,
-    t0: std::time::Instant,
-    len: usize,
-}
+    pub(super) const MAX_SLIM_CACHE_BYTES: usize = 128 * 1024 * 1024;
+    pub(super) const MAX_SLIM_CACHE_ENTRY_BYTES: usize = 32 * 1024 * 1024;
 
-impl Drop for DecodeTimer {
-    fn drop(&mut self) {
-        let ms = self.t0.elapsed().as_secs_f32() * 1000.0;
-        if ms >= 15.0 {
-            use std::io::Write as _;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("/sdcard/rfvp_tex.txt")
-            {
-                let _ = writeln!(f, "{:.1} ms  {} bytes  {}", ms, self.len, self.name);
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) struct SlimCacheKey {
+        len: usize,
+        hash_full: u64,
+        hash_ends: u64,
+    }
+
+    impl SlimCacheKey {
+        pub(super) fn from_bytes(bytes: &[u8]) -> Self {
+            let hash_full = fnv1a_64(bytes);
+            let mut ends = [0u8; 128];
+            let head_len = bytes.len().min(64);
+            ends[..head_len].copy_from_slice(&bytes[..head_len]);
+            let tail_len = bytes.len().min(64);
+            let tail_start = bytes.len() - tail_len;
+            ends[64..64 + tail_len].copy_from_slice(&bytes[tail_start..]);
+            let hash_ends = fnv1a_64(&ends);
+            Self {
+                len: bytes.len(),
+                hash_full,
+                hash_ends,
             }
         }
     }
+
+    fn fnv1a_64(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for &b in bytes {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+
+    #[derive(Clone)]
+    pub(super) struct CachedSlimTexture {
+        pub(super) unknown1: u16,
+        pub(super) typ: TextureType,
+        pub(super) width: u16,
+        pub(super) height: u16,
+        pub(super) offset_x: u16,
+        pub(super) offset_y: u16,
+        pub(super) u: u16,
+        pub(super) v: u16,
+        pub(super) entry_count: u32,
+        pub(super) unknown3: u32,
+        pub(super) unknown4: u32,
+        pub(super) outlen: Option<usize>,
+        pub(super) slices: Vec<Vec<u8>>,
+        pub(super) predecoded: Option<DynamicImage>,
+        pub(super) approx_bytes: usize,
+    }
+
+    #[derive(Default)]
+    struct SlimTextureCache {
+        entries: VecDeque<(SlimCacheKey, CachedSlimTexture)>,
+        total_bytes: usize,
+    }
+
+    fn cache() -> &'static Mutex<SlimTextureCache> {
+        static CACHE: OnceLock<Mutex<SlimTextureCache>> = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new(SlimTextureCache::default()))
+    }
+
+    pub(super) fn get(key: SlimCacheKey) -> Option<CachedSlimTexture> {
+        let mut guard = cache().lock().ok()?;
+        let pos = guard.entries.iter().position(|(k, _)| *k == key)?;
+        let entry = guard.entries.remove(pos)?;
+        let cloned = entry.1.clone();
+        guard.entries.push_back(entry);
+        Some(cloned)
+    }
+
+    pub(super) fn put(key: SlimCacheKey, value: CachedSlimTexture) {
+        if value.approx_bytes > MAX_SLIM_CACHE_ENTRY_BYTES {
+            return;
+        }
+        let Ok(mut guard) = cache().lock() else {
+            return;
+        };
+        if let Some(pos) = guard.entries.iter().position(|(k, _)| *k == key) {
+            if let Some((_, old)) = guard.entries.remove(pos) {
+                guard.total_bytes = guard.total_bytes.saturating_sub(old.approx_bytes);
+            }
+        }
+        while guard.total_bytes.saturating_add(value.approx_bytes) > MAX_SLIM_CACHE_BYTES {
+            let Some((_, evicted)) = guard.entries.pop_front() else {
+                break;
+            };
+            guard.total_bytes = guard.total_bytes.saturating_sub(evicted.approx_bytes);
+        }
+        guard.total_bytes = guard.total_bytes.saturating_add(value.approx_bytes);
+        guard.entries.push_back((key, value));
+    }
 }
+
+#[cfg(all(feature = "image-formats", not(feature = "no_std")))]
+use slim_cache::{
+    get as slim_cache_get, put as slim_cache_put, CachedSlimTexture, SlimCacheKey,
+};

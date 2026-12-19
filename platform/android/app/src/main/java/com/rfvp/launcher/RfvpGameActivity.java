@@ -172,6 +172,7 @@ public final class RfvpGameActivity extends AppCompatActivity
         surfaceView.post(() -> positionOverlayButtons(surfaceView.getWidth(), surfaceView.getHeight()));
         // Floating overlay disabled on request: the game's own system bar is used instead.
         // buildOverlay();
+        UpdateChecker.checkSilently(this);
     }
 
     /** Dedicated eye-catching top-left "← 返回" pill button shown only in HIDE mode, kept inside the 16:9 game frame. */

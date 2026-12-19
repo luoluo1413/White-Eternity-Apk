@@ -120,6 +120,9 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
         Button importBtn = findViewById(R.id.btn_import);
         importBtn.setOnClickListener(v -> startImportFlow());
 
+        Button checkUpdateBtn = findViewById(R.id.btn_check_update);
+        checkUpdateBtn.setOnClickListener(v -> UpdateChecker.checkManually(this));
+
         Button onboardImport = findViewById(R.id.btn_onboard_import);
         onboardImport.setOnClickListener(v -> startImportFlow());
         Button onboardImportApk = findViewById(R.id.btn_onboard_import_apk);

@@ -203,6 +203,17 @@ pub struct App {
     exit_confirm_ui: ExitConfirmUi,
     builtin_exit_ui_enabled: bool,
     pending_app_exit: bool,
+    save_thumb_target: Option<RenderTarget>,
+    pending_async_save: Option<PendingAsyncSaveReadback>,
+}
+
+struct PendingAsyncSaveReadback {
+    readback: crate::rfvp_render::render_target::RenderTargetReadback,
+    ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thumb_w: u32,
+    thumb_h: u32,
+    nls: crate::script::parser::Nls,
+    state: crate::subsystem::save_state::SaveStateSnapshotV1,
 }
 
 
@@ -912,8 +923,46 @@ impl App {
         }
     }
 
+    fn poll_pending_async_save(&mut self, wait: bool) {
+        if self.pending_async_save.is_none() {
+            return;
+        }
+        self.resources.device.poll(if wait {
+            wgpu::Maintain::Wait
+        } else {
+            wgpu::Maintain::Poll
+        });
+        let ready = self
+            .pending_async_save
+            .as_ref()
+            .map_or(false, |p| p.ready.load(std::sync::atomic::Ordering::Acquire));
+        if !ready {
+            if wait {
+                // map_async failed even after waiting; drop safely so we don't stall future saves.
+                self.pending_async_save = None;
+            }
+            return;
+        }
+        if let Some(pending) = self.pending_async_save.take() {
+            let rgba = pending.readback.take_mapped_rgba8();
+            let mut gd = gd_write(&self.game_data);
+            gd.save_manager.store_deferred_local_savedata(
+                pending.nls,
+                pending.thumb_w,
+                pending.thumb_h,
+                rgba,
+                Some(pending.state),
+            );
+        }
+    }
+
     fn render_frame(&mut self) -> anyhow::Result<()> {
         self.sync_render_target_backing();
+
+        // Poll any in-flight background SaveCreate(3, nil) thumbnail readback.
+        // Only block if an explicit SaveWrite(slot) is waiting to commit it.
+        let save_req = gd_read(&self.game_data).save_manager.is_save_requested();
+        self.poll_pending_async_save(save_req);
 
         // Commit a pending SaveWrite using a prepared in-memory payload (local_saved),
         // without capturing the current frame. This matches the original engine's
@@ -953,18 +1002,9 @@ impl App {
 
         // Save thumbnail: as in the original engine (SaveCreate(3) reads its render target back
         // when called), the frame last shown, before the script's new state (a menu) is drawn.
+        // Downsample on the GPU to thumbnail size and map asynchronously for background
+        // SaveCreate(3, nil) so dialogue clicks do not stall the main thread.
         let save_capture = gd_read(&self.game_data).save_manager.pending_save_capture();
-        let save_frame = save_capture.map(|_| {
-            let mut encoder = self.resources.device.create_command_encoder(
-                &wgpu::CommandEncoderDescriptor { label: Some("rfvp save capture") },
-            );
-            let readback = self
-                .render_target
-                .encode_readback_rgba8(&self.resources.device, &mut encoder);
-            self.resources.queue.submit(Some(encoder.finish()));
-            let rgba = readback.map_to_rgba8(&self.resources.device);
-            (readback.width, readback.height, rgba)
-        });
 
         let dissolve_color: Option<glam::Vec4>;
         let dissolve2_color: Option<glam::Vec4>;
@@ -1080,6 +1120,35 @@ impl App {
         // Sprt texture id -1 draws the frame last shown, which is still in the render target.
         self.prim_renderer
             .capture_prev_frame(&self.resources, &mut encoder, &self.render_target);
+
+        let save_readback = save_capture.map(|(_, thumb_w, thumb_h)| {
+            let tw = if thumb_w > 0 { thumb_w } else { self.virtual_size.0.max(1) };
+            let th = if thumb_h > 0 { thumb_h } else { self.virtual_size.1.max(1) };
+            let logical_size = self.render_target.logical_size();
+            let stale = self.save_thumb_target.as_ref().map_or(true, |t| {
+                t.backing_size() != (tw, th) || t.logical_size() != logical_size
+            });
+            if stale {
+                self.save_thumb_target = Some(RenderTarget::new(
+                    &self.resources,
+                    logical_size,
+                    (tw, th),
+                    Some("rfvp save thumb"),
+                ));
+            }
+            let thumb_target = self.save_thumb_target.as_ref().expect("save thumb allocated");
+            {
+                let mut pass = thumb_target
+                    .begin_srgb_render_pass(&mut encoder, Some("rfvp save thumb pass"));
+                self.resources.pipelines.sprite.draw(
+                    &mut pass,
+                    self.render_target.vertex_source(),
+                    self.render_target.bind_group(),
+                    thumb_target.projection_matrix(),
+                );
+            }
+            (thumb_target.encode_readback_rgba8(&self.resources.device, &mut encoder), tw, th)
+        });
 
         // Pass 1: render primitives into the virtual render target.
         {
@@ -1239,58 +1308,56 @@ impl App {
             }
         }
 
-        if let (Some((src_w, src_h, rgba)), Some((slot, thumb_w, thumb_h))) = (save_frame, save_capture) {
-            let src_w = src_w.max(1);
-            let src_h = src_h.max(1);
-
-            let thumb_rgba = if thumb_w > 0 && thumb_h > 0 && (thumb_w != src_w || thumb_h != src_h)
-            {
-                let expected_len = (src_w as usize)
-                    .saturating_mul(src_h as usize)
-                    .saturating_mul(4);
-                if rgba.len() == expected_len {
-                    let img = RgbaImage::from_raw(src_w, src_h, rgba)
-                        .expect("save capture readback length already validated");
-                    let resized =
-                        image::imageops::resize(&img, thumb_w, thumb_h, FilterType::Triangle);
-                    resized.into_raw()
-                } else {
-                    rgba
-                }
-            } else {
-                rgba
-            };
-
+        if let (Some((readback, tw, th)), Some((slot, thumb_w, thumb_h))) =
+            (save_readback, save_capture)
+        {
+            let immediate_commit =
+                slot != u32::MAX || gd_read(&self.game_data).save_manager.is_save_requested();
             let mut gd = gd_write(&self.game_data);
             let nls = gd.get_nls();
             gd.save_manager
                 .set_wall_time(Some(crate::utils::file::local_wall_time()));
             let state_snap = crate::subsystem::save_state::SaveStateSnapshotV1::capture(&mut gd);
 
-            if slot == u32::MAX {
-                // SaveCreate(3, nil/int): prepare local_saved payload in memory.
-                gd.save_manager.finalize_local_savedata_prepare(
-                    nls.clone(),
-                    thumb_w,
-                    thumb_h,
-                    &thumb_rgba,
-                    Some(&state_snap),
-                )?;
-
-                // If a SaveWrite was already requested (SaveCreate(3, slot) form), commit now.
-                if gd.save_manager.try_commit_local_savedata(nls.clone())? {
+            if !immediate_commit {
+                // Background SaveCreate(3, nil): map the tiny GPU thumbnail asynchronously and
+                // defer postcard serialization until a real SaveWrite(slot) commits it.
+                gd.save_manager.clear_need_save_prepare();
+                drop(gd);
+                let ready = readback.begin_async_map();
+                self.pending_async_save = Some(PendingAsyncSaveReadback {
+                    readback,
+                    ready,
+                    thumb_w: tw,
+                    thumb_h: th,
+                    nls,
+                    state: state_snap,
+                });
+            } else {
+                drop(gd);
+                let thumb_rgba = readback.map_to_rgba8(&self.resources.device);
+                let mut gd = gd_write(&self.game_data);
+                if slot == u32::MAX {
+                    gd.save_manager.finalize_local_savedata_prepare(
+                        nls.clone(),
+                        thumb_w,
+                        thumb_h,
+                        &thumb_rgba,
+                        Some(&state_snap),
+                    )?;
+                    if gd.save_manager.try_commit_local_savedata(nls.clone())? {
+                        gd.save_manager.consume_save_write_result();
+                    }
+                } else {
+                    gd.save_manager.finalize_save_write(
+                        nls,
+                        thumb_w,
+                        thumb_h,
+                        &thumb_rgba,
+                        Some(&state_snap),
+                    )?;
                     gd.save_manager.consume_save_write_result();
                 }
-            } else {
-                // Fallback path: capture the current frame and write immediately.
-                gd.save_manager.finalize_save_write(
-                    nls,
-                    thumb_w,
-                    thumb_h,
-                    &thumb_rgba,
-                    Some(&state_snap),
-                )?;
-                gd.save_manager.consume_save_write_result();
             }
         }
 
@@ -1882,20 +1949,6 @@ impl App {
             // `gpu_prim::scale_system_bar_quad`). Map the pointer back into the bar's original
             // layout so that tapping anywhere on an enlarged icon still hits its real button.
             let (rx, ry) = (vx, vy); // hit rects already match the enlarged drawing
-            {
-                use std::io::Write;
-                if let Ok(mut f) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open("/sdcard/rfvp_touch.txt")
-                {
-                    let _ = writeln!(
-                        f,
-                        "phase={} px={:.0} py={:.0} vx={} vy={} rx={} ry={} scale={:.4} off=({:.0},{:.0})",
-                        phase, px, py, vx, vy, rx, ry, scale, off_x, off_y
-                    );
-                }
-            }
             gd.inputs_manager.notify_mouse_move(rx, ry);
             gd.inputs_manager.set_mouse_in(in_content);
 
@@ -3175,6 +3228,8 @@ impl AppBuilder {
                 ptr::addr_of_mut!((*p).exit_confirm_ui).write(exit_confirm_ui);
                 ptr::addr_of_mut!((*p).builtin_exit_ui_enabled).write(builtin_exit_ui_enabled);
                 ptr::addr_of_mut!((*p).pending_app_exit).write(false);
+                ptr::addr_of_mut!((*p).save_thumb_target).write(None);
+                ptr::addr_of_mut!((*p).pending_async_save).write(None);
 
                 ptr::addr_of_mut!((*p).debug_hud).write(debug_hud);
                 ptr::addr_of_mut!((*p).hud_window).write(hud_window.clone());
@@ -3364,6 +3419,8 @@ impl AppBuilder {
                 ptr::addr_of_mut!((*p).exit_confirm_ui).write(exit_confirm_ui);
                 ptr::addr_of_mut!((*p).builtin_exit_ui_enabled).write(builtin_exit_ui_enabled);
                 ptr::addr_of_mut!((*p).pending_app_exit).write(false);
+                ptr::addr_of_mut!((*p).save_thumb_target).write(None);
+                ptr::addr_of_mut!((*p).pending_async_save).write(None);
 
                 ptr::addr_of_mut!((*p).debug_hud).write(None);
                 ptr::addr_of_mut!((*p).hud_window).write(None);
@@ -3579,6 +3636,8 @@ impl AppBuilder {
                 ptr::addr_of_mut!((*p).exit_confirm_ui).write(exit_confirm_ui);
                 ptr::addr_of_mut!((*p).builtin_exit_ui_enabled).write(builtin_exit_ui_enabled);
                 ptr::addr_of_mut!((*p).pending_app_exit).write(false);
+                ptr::addr_of_mut!((*p).save_thumb_target).write(None);
+                ptr::addr_of_mut!((*p).pending_async_save).write(None);
 
                 // HUD is disabled in iOS host mode.
                 ptr::addr_of_mut!((*p).debug_hud).write(None);
@@ -3778,6 +3837,8 @@ impl AppBuilder {
                 ptr::addr_of_mut!((*p).exit_confirm_ui).write(exit_confirm_ui);
                 ptr::addr_of_mut!((*p).builtin_exit_ui_enabled).write(builtin_exit_ui_enabled);
                 ptr::addr_of_mut!((*p).pending_app_exit).write(false);
+                ptr::addr_of_mut!((*p).save_thumb_target).write(None);
+                ptr::addr_of_mut!((*p).pending_async_save).write(None);
 
                 // HUD is disabled in Android host mode.
                 ptr::addr_of_mut!((*p).debug_hud).write(None);

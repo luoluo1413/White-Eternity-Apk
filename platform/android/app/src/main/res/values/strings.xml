@@ -5,8 +5,8 @@
     <string name="btn_import">导入游戏</string>
     <string name="text_hidpi">文本高分辨率</string>
 
-    <string name="onboard_title">先把游戏数据放进手机</string>
-    <string name="onboard_step1">1. 把安装包里的 StarWhite 文件夹整个复制到手机存储的根目录——就是打开文件管理、进到最外层、能看到 Android、DCIM 这些文件夹的那一层。不要把它整个塞进别的文件夹里。</string>
+    <string name="onboard_title">当前为轻量更新包（不含游戏本体）</string>
+    <string name="onboard_step1">1. 如已安装完整包，请直接覆盖安装本包（保留游戏本体与存档）；若首次安装，请将完整包 APK 或 StarWhite 文件夹放入手机存储。</string>
     <string name="onboard_step2">2. 放好之后回到这里，点下面的「导入游戏」。</string>
     <string name="onboard_step3">3. 允许「所有文件访问」权限。</string>
     <string name="onboard_import">导入游戏</string>
@@ -35,4 +35,20 @@
 
     <string name="extract_title">正在安装游戏数据</string>
     <string name="extract_failed">解压失败：%1$s</string>
+
+    <string name="btn_check_update">检查更新</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_latest">当前已是最新版本</string>
+    <string name="update_check_failed">检查更新失败，请稍后重试</string>
+    <string name="update_found_title">发现新版本 %1$s</string>
+    <string name="update_found_footer">仅需下载约 %1$s 轻量化安装包覆盖安装，游戏本体与存档均会保留。</string>
+    <string name="update_now">立即更新</string>
+    <string name="update_later">稍后</string>
+    <string name="update_ignore">忽略此版本</string>
+    <string name="update_downloading_title">正在下载更新 %1$s</string>
+    <string name="update_downloading_init">正在连接国内更新源…</string>
+    <string name="update_verifying">正在校验安装包完整性…</string>
+    <string name="update_download_failed">下载失败：%1$s</string>
+    <string name="update_install_error">无法拉起系统安装器：%1$s</string>
+    <string name="update_cancelled">已取消下载</string>
 </resources>

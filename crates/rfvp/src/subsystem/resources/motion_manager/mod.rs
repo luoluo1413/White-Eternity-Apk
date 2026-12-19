@@ -1427,9 +1427,20 @@ impl MotionManager {
             pending_fade_out: d2.pending_fade_out,
         };
 
+        let mut prim_manager = self.prim_manager.capture_snapshot_v1();
+        for (prim_id, dst_alpha) in self.alpha_motion_container.running_targets() {
+            if prim_manager.ids.is_empty() {
+                if let Some(p) = prim_manager.prims.get_mut(prim_id as usize) {
+                    p.alpha = dst_alpha;
+                }
+            } else if let Some(pos) = prim_manager.ids.iter().position(|&id| id as u32 == prim_id) {
+                prim_manager.prims[pos].alpha = dst_alpha;
+            }
+        }
+
         MotionManagerSnapshotV1 {
             color_manager: self.color_manager.clone(),
-            prim_manager: self.prim_manager.capture_snapshot_v1(),
+            prim_manager,
             textures,
             text_manager: self.text_manager.capture_snapshot_v1(),
             parts_manager: parts_snap,
@@ -1467,6 +1478,19 @@ impl MotionManager {
         }
 
         self.text_manager.apply_snapshot_v1(&snap.text_manager);
+        // Repair legacy saves captured mid-fade on the main dialogue text prim (slot 0)
+        // when in-flight alpha motions were discarded on load.
+        for id in 0..4096i16 {
+            let mut prim = self.prim_manager.get_prim(id);
+            if prim.get_type() == crate::subsystem::resources::prim::PrimType::PrimTypeText
+                && prim.get_draw_flag()
+                && prim.get_texture_id() == 0
+                && prim.get_alpha() > 0
+                && prim.get_alpha() < 255
+            {
+                prim.set_alpha(255);
+            }
+        }
         {
             let mut pm = self.parts_manager.borrow_mut();
             pm.apply_snapshot_v1(&snap.parts_manager, vfs)?;

@@ -114,16 +114,6 @@ pub fn update_input_events(
                     (vx, vy)
                 }
             };
-            {
-                use std::io::Write;
-                if let Ok(mut f) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open("/sdcard/rfvp_touch.txt")
-                {
-                    let _ = writeln!(f, "vx={} vy={}", vx, vy);
-                }
-            }
             data.inputs_manager.notify_mouse_move(vx, vy);
             // Treat the cursor as "in screen" only when it is inside the presented
             // virtual content area (exclude letterboxed regions).

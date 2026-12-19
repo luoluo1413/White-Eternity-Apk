@@ -321,6 +321,15 @@ impl AlphaMotionContainer {
         })
     }
 
+    /// Running alpha motions as `(prim_id, dst_alpha)` so save snapshots can settle
+    /// in-flight fades before motions are dropped on load.
+    pub fn running_targets(&self) -> impl Iterator<Item = (u32, u8)> + '_ {
+        self.motions[..self.live_end]
+            .iter()
+            .filter(|m| m.is_running())
+            .map(|m| (m.get_prim_id(), m.get_dst_alpha()))
+    }
+
     pub fn exec_alpha_motion(&mut self, prim_manager: &PrimManager, flag: bool, elapsed: i32) {
         for i in 0..self.live_end {
             if !self.motions[i].is_running() {

@@ -26,6 +26,7 @@ use crate::subsystem::resources::{
 enum DrawTextureKey {
     Graph(u16),
     White,
+    RoundedCard,
     Mask,
     /// Sprt texture id -1: the frame last shown (see `capture_prev_frame`).
     PrevFrame,
@@ -62,6 +63,7 @@ pub struct GpuPrimRenderer {
     root0_draw_end: usize,
     graph_cache: HashMap<u16, GraphGpuEntry>,
     white: GpuTexture,
+    rounded_card: GpuTexture,
     mask_frame: super::mask_dissolve::MaskDissolveFrame,
     mask_texture: Option<GraphGpuEntry>,
     /// The frame last shown, for Sprt texture id -1; copied each frame one is drawn.
@@ -147,6 +149,62 @@ fn boost_dim_icon_alpha(img: &image::DynamicImage) -> image::DynamicImage {
     image::DynamicImage::ImageRgba8(rgba)
 }
 
+/// Generates a 64x64 anti-aliased frosted crystal-lavender rounded-square card matching
+/// *White Eternity*'s winter twilight palette and dialogue box aesthetic.
+fn build_rounded_card_texture() -> DynamicImage {
+    const SIZE: u32 = 64;
+    const INSET: f32 = 0.8;
+    const RADIUS: f32 = 11.0;
+    let half = (SIZE as f32) * 0.5;
+    let box_half = half - INSET - RADIUS;
+
+    let mut img = image::RgbaImage::new(SIZE, SIZE);
+    for y in 0..SIZE {
+        let py = (y as f32) + 0.5 - half;
+        let t = (y as f32) / (SIZE as f32 - 1.0);
+        // Subtle vertical dusty rose-lavender gradient sampled from the dialogue box palette.
+        let base_r = 154.0 + (118.0 - 154.0) * t;
+        let base_g = 128.0 + (96.0 - 128.0) * t;
+        let base_b = 164.0 + (134.0 - 164.0) * t;
+
+        for x in 0..SIZE {
+            let px = (x as f32) + 0.5 - half;
+            let dx = px.abs() - box_half;
+            let dy = py.abs() - box_half;
+            let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
+            let inside = dx.max(dy).min(0.0);
+            let dist = outside + inside - RADIUS;
+
+            // Smooth outer anti-aliased coverage over [-0.8, 0.8].
+            let cov = ((0.8 - dist) / 1.6).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
+                continue;
+            }
+
+            // Delicate rose-white hairline inner rim.
+            let rim = (1.0 - ((dist + 1.0).abs() / 1.1).min(1.0)).powf(1.5);
+            let rim_blend = 0.45 * rim;
+            let r = base_r + (250.0 - base_r) * rim_blend;
+            let g = base_g + (236.0 - base_g) * rim_blend;
+            let b = base_b + (248.0 - base_b) * rim_blend;
+            let alpha = 96.0 + (128.0 - 96.0) * rim;
+            let a = (alpha * cov).round().clamp(0.0, 255.0) as u8;
+            img.put_pixel(
+                x,
+                y,
+                image::Rgba([
+                    r.round().clamp(0.0, 255.0) as u8,
+                    g.round().clamp(0.0, 255.0) as u8,
+                    b.round().clamp(0.0, 255.0) as u8,
+                    a,
+                ]),
+            );
+        }
+    }
+    DynamicImage::ImageRgba8(img)
+}
+
 impl GpuPrimRenderer {
     fn use_nearest_graph_sampler(graph_id: u16, graph: &GraphBuff) -> bool {
         (4064..=4095).contains(&graph_id) || graph.load_kind == GraphBuffLoadKind::GaijiGlyph
@@ -169,6 +227,12 @@ impl GpuPrimRenderer {
             )
         };
 
+        let rounded_card = GpuTexture::new(
+            resources.as_ref(),
+            &build_rounded_card_texture(),
+            Some("rounded_card_64"),
+        );
+
         Self {
             virtual_size,
             vb,
@@ -178,6 +242,7 @@ impl GpuPrimRenderer {
             root0_draw_end: 0,
             graph_cache: HashMap::new(),
             white,
+            rounded_card,
             mask_frame: Default::default(),
             mask_texture: None,
             prev_frame: None,
@@ -536,6 +601,7 @@ impl GpuPrimRenderer {
     fn texture_bind_group(&self, key: DrawTextureKey) -> &TextureBindGroup {
         match key {
             DrawTextureKey::White => self.white.bind_group(),
+            DrawTextureKey::RoundedCard => self.rounded_card.bind_group(),
             DrawTextureKey::Mask => self.mask_texture.as_ref().expect("mask texture uploaded").texture.bind_group(),
             DrawTextureKey::PrevFrame => self.prev_frame.as_ref().expect("prev frame captured").bind_group(),
             DrawTextureKey::Graph(id) => self
@@ -560,10 +626,10 @@ impl GpuPrimRenderer {
     ) {
         let (model, dst_w, dst_h, was_scaled) = scale_system_bar_quad(model, dst_w, dst_h);
         if was_scaled && !additive && color.w > 0.02 {
-            // Subtle dark translucent backing behind enlarged pale system-bar icons so they remain
-            // legible over bright snow/white dialogue boxes while tracking bar fade animations.
-            let pad = 1.5f32;
-            let bg_color = vec4(0.05, 0.08, 0.14, (0.42 * color.w).clamp(0.0, 1.0));
+            // Frosted crystal-lavender rounded-square card behind enlarged system-bar icons so
+            // they stay crisp over bright snow while blending naturally with the game's UI style.
+            let pad = 4.5f32;
+            let bg_color = vec4(1.0, 1.0, 1.0, color.w.clamp(0.0, 1.0));
             let bg_base = self.vertices.len() as u32;
             let bp0 = model.transform_point3(vec3(-pad, dst_h + pad, 0.0));
             let bp1 = model.transform_point3(vec3(-pad, -pad, 0.0));
@@ -575,7 +641,7 @@ impl GpuPrimRenderer {
             let bv3 = PosColTexVertex { position: bp3, color: bg_color, texture_coordinate: vec2(1.0, 0.0) };
             self.vertices.extend_from_slice(&[bv0, bv1, bv2, bv2, bv1, bv3]);
             self.draws.push(DrawItem {
-                tex: DrawTextureKey::White,
+                tex: DrawTextureKey::RoundedCard,
                 additive: false,
                 vertex_range: bg_base..bg_base + 6,
             });

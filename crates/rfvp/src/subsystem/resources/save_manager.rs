@@ -184,6 +184,14 @@ impl fmt::Debug for StorageHandle {
 }
 
 #[derive(Debug)]
+struct PreparedLocalSave {
+    nls: Nls,
+    thumb_w: u32,
+    thumb_h: u32,
+    thumb_rgba: Vec<u8>,
+    state: Option<crate::subsystem::save_state::SaveStateSnapshotV1>,
+}
+
 pub struct SaveManager {
     thumb_width: u32,
     thumb_height: u32,
@@ -202,6 +210,8 @@ pub struct SaveManager {
     need_save_prepare: bool,
     /// Prepared save bytes (header + thumbnail + optional state chunk) for SaveWrite.
     local_saved_bytes: Option<Box<[u8]>>,
+    /// Deferred raw thumbnail + snapshot captured on SaveCreate(3, nil); serialized only when SaveWrite commits.
+    prepared_local: Option<PreparedLocalSave>,
     storage: Option<StorageHandle>,
     /// Slots found on the last `refresh_all_savedata`.
     present: Vec<bool>,
@@ -235,6 +245,7 @@ impl SaveManager {
             pending_vm_snapshot: None,
             need_save_prepare: false,
             local_saved_bytes: None,
+            prepared_local: None,
             storage: None,
             present: vec![false; SLOT_COUNT],
             absent: [const { core::sync::atomic::AtomicU32::new(0) }; SLOT_COUNT.div_ceil(32)],
@@ -312,8 +323,8 @@ impl SaveManager {
     }
 
     pub fn wants_vm_snapshot_capture(&self) -> bool {
-        (self.need_save_prepare && self.local_saved_bytes.is_none())
-            || (self.save_requested && !self.savedata_prepared && self.local_saved_bytes.is_none())
+        (self.need_save_prepare && !self.has_local_saved())
+            || (self.save_requested && !self.savedata_prepared && !self.has_local_saved())
     }
 
     pub fn set_pending_vm_snapshot(&mut self, snap: ThreadManagerSnapshotV1) {
@@ -568,14 +579,14 @@ impl SaveManager {
     /// Special slot value `u32::MAX` indicates "prepare local_saved" (no file write).
     pub fn pending_save_capture(&self) -> Option<(u32, u32, u32)> {
         // Prepare local_saved (SaveCreate fnid=3) without binding to any slot.
-        if self.need_save_prepare && self.local_saved_bytes.is_none() {
+        if self.need_save_prepare && !self.has_local_saved() {
             let w = self.thumb_width.max(1);
             let h = self.thumb_height.max(1);
             return Some((u32::MAX, w, h));
         }
 
         // If we already have a prepared local_saved buffer, SaveWrite can commit without a capture.
-        if self.save_requested && self.local_saved_bytes.is_some() {
+        if self.save_requested && self.has_local_saved() {
             return None;
         }
 
@@ -600,11 +611,37 @@ impl SaveManager {
     pub fn request_prepare_local_savedata(&mut self) {
         self.need_save_prepare = true;
         self.local_saved_bytes = None;
+        self.prepared_local = None;
+    }
+
+    pub fn clear_need_save_prepare(&mut self) {
+        self.need_save_prepare = false;
+    }
+
+    /// Store raw thumbnail + snapshot from an async background `SaveCreate(3, nil)` capture,
+    /// deferring `postcard` serialization until a real `SaveWrite(slot)` commits it.
+    pub fn store_deferred_local_savedata(
+        &mut self,
+        nls: Nls,
+        thumb_w: u32,
+        thumb_h: u32,
+        thumb_rgba: Vec<u8>,
+        state: Option<crate::subsystem::save_state::SaveStateSnapshotV1>,
+    ) {
+        self.local_saved_bytes = None;
+        self.prepared_local = Some(PreparedLocalSave {
+            nls,
+            thumb_w,
+            thumb_h,
+            thumb_rgba,
+            state,
+        });
+        self.need_save_prepare = false;
     }
 
     /// True if an in-memory save payload has been prepared (local_saved).
     pub fn has_local_saved(&self) -> bool {
-        self.local_saved_bytes.is_some()
+        self.local_saved_bytes.is_some() || self.prepared_local.is_some()
     }
 
     /// Finalize preparation of `local_saved_bytes` from the captured thumbnail and optional state.
@@ -688,6 +725,17 @@ impl SaveManager {
         }
         if self.current_save_slot >= SLOT_COUNT as u32 {
             return Ok(false);
+        }
+        if self.local_saved_bytes.is_none() {
+            if let Some(prep) = self.prepared_local.take() {
+                self.finalize_local_savedata_prepare(
+                    prep.nls,
+                    prep.thumb_w,
+                    prep.thumb_h,
+                    &prep.thumb_rgba,
+                    prep.state.as_ref(),
+                )?;
+            }
         }
         let Some(bytes) = self.local_saved_bytes.take() else {
             return Ok(false);

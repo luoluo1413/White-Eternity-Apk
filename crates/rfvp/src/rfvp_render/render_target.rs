@@ -57,6 +57,44 @@ impl RenderTargetReadback {
 
         out
     }
+
+    /// Start mapping the readback buffer without blocking the main thread.
+    pub fn begin_async_map(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ready_cb = std::sync::Arc::clone(&ready);
+        self.buffer.slice(..).map_async(wgpu::MapMode::Read, move |res| {
+            if res.is_ok() {
+                ready_cb.store(true, std::sync::atomic::Ordering::Release);
+            }
+        });
+        ready
+    }
+
+    /// Extract RGBA8 bytes from a buffer whose `begin_async_map` callback has completed.
+    pub fn take_mapped_rgba8(&self) -> Vec<u8> {
+        let height = self.height as usize;
+        let dst_bpr = self.bytes_per_row as usize;
+        let src_bpr = self.padded_bytes_per_row as usize;
+
+        if height == 0 || dst_bpr == 0 {
+            self.buffer.unmap();
+            return Vec::new();
+        }
+
+        let slice = self.buffer.slice(..);
+        let mapped = slice.get_mapped_range();
+        let mut out = vec![0u8; height * dst_bpr];
+        for y in 0..height {
+            let src0 = y * src_bpr;
+            let src1 = src0 + dst_bpr;
+            let dst0 = y * dst_bpr;
+            let dst1 = dst0 + dst_bpr;
+            out[dst0..dst1].copy_from_slice(&mapped[src0..src1]);
+        }
+        drop(mapped);
+        self.buffer.unmap();
+        out
+    }
 }
 
 pub struct RenderTarget {

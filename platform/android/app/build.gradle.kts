@@ -23,8 +23,8 @@ android {
         applicationId = "com.luoluo.whiteeternity"
         minSdk = 28
         targetSdk = 35
-        versionCode = 55
-        versionName = "v1.0.1"
+        versionCode = 62
+        versionName = "v1.0.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

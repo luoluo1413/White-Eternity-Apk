@@ -342,26 +342,25 @@ impl FontFallbackSet {
     }
 
     fn for_char(&self, ch: char) -> &Font {
-        // The original engine selects one HFONT for the text style and asks GDI
-        // to rasterize every glyph with that face. Therefore the selected primary
-        // face must win whenever it actually contains the glyph. A packaged CJK
-        // font is only a fallback for characters missing from the selected face.
+        // When a game packages its own CJK font (e.g. `snow.ttf` for a Chinese
+        // localization), `preferred_cjk` holds only those game-packaged fonts
+        // (never system fallback fonts). Checking `preferred_cjk` before
+        // `self.primary` ensures CJK characters shared with Japanese and
+        // Simplified-Chinese-only characters render uniformly in the packaged
+        // font instead of mixing MS Gothic and `snow.ttf` inside one sentence.
+        // Pure Japanese games without a bundled `.ttf` leave `preferred_cjk`
+        // empty, so `self.primary` (MS Gothic) still wins.
         //
-        // Checking preferred_cjk first made ordinary Japanese kanji use a different
-        // face from the requested MS Gothic face, which also changed vertical
-        // metrics and shifted option text inside its fixed GDI character cell.
         // Some fonts (notably the bundled MS Gothic) map a codepoint to a real
-        // glyph id whose outline is empty. has_glyph() alone would then keep the
-        // primary face and draw nothing, leaving a blank cell of the right width.
-        // Require an actual outline so the fallback chain can pick a face that
-        // can really draw the character.
-        if self.primary.has_outline(ch) {
-            return &self.primary;
-        }
+        // glyph id whose outline is empty. `has_outline()` prevents keeping a
+        // face that cannot actually draw the character.
         if is_cjk_text_char(ch) {
             if let Some(font) = self.preferred_cjk.iter().find(|font| font.has_outline(ch)) {
                 return font;
             }
+        }
+        if self.primary.has_outline(ch) {
+            return &self.primary;
         }
         if let Some(font) = self.fallbacks.iter().find(|font| font.has_outline(ch)) {
             return font;
@@ -373,7 +372,8 @@ impl FontFallbackSet {
 fn is_cjk_text_char(ch: char) -> bool {
     matches!(
         ch as u32,
-        0x2E80..=0x2EFF
+        0x2010..=0x2027
+            | 0x2E80..=0x2EFF
             | 0x3000..=0x303F
             // Keep Japanese kana on the same preferred CJK face as kanji.
             // Without these ranges, a Japanese sentence can mix the primary
@@ -1031,7 +1031,7 @@ impl FontEnumerator {
             }
         };
         let mut preferred_cjk = if prefer_game_cjk {
-            Vec::with_capacity(self.fonts.len() + self.system_fallback_fonts.len())
+            Vec::with_capacity(self.fonts.len())
         } else {
             Vec::new()
         };
@@ -1040,8 +1040,9 @@ impl FontEnumerator {
 
         // Chinese localizations often ship a CJK font but still request one of
         // the original MS Gothic faces in script. For built-in/default faces,
-        // let those packaged fonts own CJK glyphs even when MS Gothic has a
-        // Japanese glyph for the same codepoint.
+        // let only those game-packaged fonts own CJK glyphs even when MS Gothic
+        // has a Japanese glyph for the same codepoint. Do NOT put system
+        // fallback fonts into `preferred_cjk` so pure Japanese games keep MS Gothic.
         for loaded in &self.fonts {
             if prefer_game_cjk {
                 preferred_cjk.push(loaded.font.clone());
@@ -1049,9 +1050,6 @@ impl FontEnumerator {
             fallbacks.push(loaded.font.clone());
         }
         for loaded in &self.system_fallback_fonts {
-            if prefer_game_cjk {
-                preferred_cjk.push(loaded.font.clone());
-            }
             fallbacks.push(loaded.font.clone());
         }
 
