@@ -13,15 +13,18 @@ android {
             storePassword = System.getenv("STARWHITE_STOREPASS") ?: "starwhite2026"
             keyAlias = System.getenv("STARWHITE_KEYALIAS") ?: "starwhite"
             keyPassword = System.getenv("STARWHITE_KEYPASS") ?: "starwhite2026"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
     defaultConfig {
-        applicationId = "com.rfvp.launcher"
+        applicationId = "com.luoluo.whiteeternity"
         minSdk = 28
         targetSdk = 35
-        versionCode = 52
-        versionName = "v1.0.0"
+        versionCode = 55
+        versionName = "v1.0.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

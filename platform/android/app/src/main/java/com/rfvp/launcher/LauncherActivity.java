@@ -67,6 +67,11 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
     private final ActivityResultLauncher<Uri> openTreeLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::onImportTreeSelected);
 
+    private final ActivityResultLauncher<String[]> openBundledApkLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onBundledApkPicked);
+
+    private boolean bundledApkPrompted = false;
+
     private final ActivityResultLauncher<String[]> legacyStoragePermissionLauncher =
             registerForActivityResult(
                     new ActivityResultContracts.RequestMultiplePermissions(),
@@ -117,10 +122,17 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
 
         Button onboardImport = findViewById(R.id.btn_onboard_import);
         onboardImport.setOnClickListener(v -> startImportFlow());
+        Button onboardImportApk = findViewById(R.id.btn_onboard_import_apk);
+        onboardImportApk.setOnClickListener(v ->
+                openBundledApkLauncher.launch(new String[] { "*/*" }));
         Button onboardRescan = findViewById(R.id.btn_onboard_rescan);
         onboardRescan.setOnClickListener(v -> {
             autoImportKnownFolders();
             refresh();
+            if (adapter.getItemCount() == 0) {
+                bundledApkPrompted = false;
+                maybePromptBundledApk();
+            }
         });
 
         SwitchCompat textHidpiSwitch = findViewById(R.id.switch_text_hidpi);
@@ -138,8 +150,118 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
         refresh();
         if (!maybeExtractEmbeddedData()) {
             autoImportKnownFolders();
+            if (adapter.getItemCount() == 0) {
+                maybePromptBundledApk();
+            }
         }
         maybeAutoLaunchLastGame();
+    }
+
+    private void maybePromptBundledApk() {
+        if (bundledApkPrompted || isFinishing() || isDestroyed()) {
+            return;
+        }
+        bundledApkPrompted = true;
+        new Thread(() -> {
+            File apk = EmbeddedData.findBundledApkInCommonDirs();
+            if (apk == null) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || adapter.getItemCount() > 0) {
+                    return;
+                }
+                String sizeText = android.text.format.Formatter.formatFileSize(this, apk.length());
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.apk_import_found_title)
+                        .setMessage(getString(R.string.apk_import_found_msg, apk.getName(), sizeText))
+                        .setPositiveButton(R.string.apk_import_confirm, (d, w) ->
+                                extractFromExternalSource(apk, null))
+                        .setNegativeButton(R.string.allfiles_cancel, null)
+                        .show();
+            });
+        }, "scan-bundled-apk").start();
+    }
+
+    private void onBundledApkPicked(@Nullable Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        extractFromExternalSource(null, uri);
+    }
+
+    private void extractFromExternalSource(@Nullable File apkFile, @Nullable Uri pickedUri) {
+        final File target = new File(getExternalFilesDir(null), "StarWhite");
+        final TextView label = new TextView(this);
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(
+                this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(label);
+        box.addView(bar);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.extract_title)
+                .setView(box)
+                .setCancelable(false)
+                .create();
+        dialog.show();
+
+        final long[] lastUiUpdate = new long[] { 0L };
+        EmbeddedData.Progress progress = (done, total) -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastUiUpdate[0] < 120L && (total <= 0 || done < total)) {
+                return;
+            }
+            lastUiUpdate[0] = now;
+            String text = android.text.format.Formatter.formatFileSize(this, done)
+                    + (total > 0 ? " / " + android.text.format.Formatter.formatFileSize(this, total) : "");
+            int permille = total <= 0 ? 0 : (int) Math.min(1000L, done * 1000L / total);
+            runOnUiThread(() -> {
+                label.setText(text);
+                bar.setProgress(permille);
+            });
+        };
+
+        new Thread(() -> {
+            try {
+                if (apkFile != null) {
+                    EmbeddedData.extractFromBundledApk(apkFile, target, progress);
+                } else if (pickedUri != null) {
+                    EmbeddedData.extractFromPickedUri(this, pickedUri, target, progress);
+                }
+                GameLibrary.ensurePatchAlias(target);
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    Toast.makeText(this, R.string.apk_import_done, Toast.LENGTH_SHORT).show();
+                    String path = target.getAbsolutePath();
+                    getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putString(LAST_ROOT_KEY, path)
+                            .putString(LAST_NLS_KEY, DEFAULT_NLS)
+                            .apply();
+                    try {
+                        LaunchConfig.write(this, path, DEFAULT_NLS);
+                        startActivity(new Intent(this, RfvpGameActivity.class));
+                        finish();
+                    } catch (Exception exc) {
+                        Toast.makeText(this, getString(R.string.extract_failed, exc.getMessage()),
+                                Toast.LENGTH_LONG).show();
+                        autoImportKnownFolders();
+                        refresh();
+                    }
+                });
+            } catch (Exception exc) {
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    Toast.makeText(this, getString(R.string.extract_failed, exc.getMessage()),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "import-bundled-apk").start();
     }
 
     /**

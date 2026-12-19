@@ -3,8 +3,8 @@
   <h1>星辰恋曲的白色永恒 · Android 移植版</h1>
   <p><strong>White Eternity FHD Re:Eternity · Powered by rfvp (Rust)</strong></p>
   <p>
-    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.0">
-      <img src="https://img.shields.io/badge/Release-v1.0.0-ff69b4?style=flat-square" alt="Release v1.0.0" />
+    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.1">
+      <img src="https://img.shields.io/badge/Release-v1.0.1-ff69b4?style=flat-square" alt="Release v1.0.1" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android%209.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 9.0+ arm64-v8a" />
     <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20rfvp-orange?style=flat-square" alt="Rust rfvp" />
@@ -57,11 +57,10 @@
 
 ## 轻量化版 APK 安装与使用
 
-1. 前往 [Releases v1.0.0](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.0) 下载 `White-Eternity-v1.0.0-lite.apk`（**Android 9.0+ / arm64-v8a**，约 51.2 MB）并安装。
-2. 将自行准备好的游戏资源目录整体放到手机存储中，支持以下任意默认路径：
-   - `/sdcard/StarWhite` 或 `/sdcard/0StarWhite`
-   - `/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`
-3. 首次打开若尚未自动识别，可在导入页授予「所有文件访问」权限并手动选择目录；识别成功后，后续启动将经启动页直接进入游戏。
+1. 前往 [Releases v1.0.1](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.1) 下载 `White-Eternity-v1.0.1-lite.apk`（**Android 9.0+ / arm64-v8a**，约 51.2 MB）并安装。
+2. 可通过以下任意一种方式载入游戏数据：
+   - **从完整包 APK 一键导入（推荐）**：打开轻量化版后会自动扫描常见下载目录中的完整包 APK，也可直接点击「从完整包 APK 一键导入资源」选中手机里的完整包 `.apk` 或独立 `data.zip` 自动解压启动（无需安装大包，也无需「所有文件访问」权限）。
+   - **手动放置外部目录**：将游戏目录整体放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`；首次打开按提示授权后，后续启动将经启动页直入游戏。
 
 ---
 
@@ -88,9 +87,13 @@ Set-Location platform/android
 
 ---
 
-## 版本更新记录（v0.99 → v1.0.0）
+## 版本更新记录（v0.99 → v1.0.1）
 
-- **[v1.0.0](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.0)**（`vc52`，当前正式版 `Latest`）：相对于 [v0.99](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v0.99)（`vc37` / `1.1.3-starwhite`，早期原版 ~13 GB 外部目录测试归档）主要新增与修复：
+- **[v1.0.1](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.1)**（`vc55`，当前正式版 `Latest`）：
+  - **独立包名防冲突**：将 `applicationId` 改为 `com.luoluo.whiteeternity`，彻底解决 `安装失败(-112)` 与其他 `rfvp` 移植游戏权限名冲突问题；补全 `v1 + v2 + v3` 全套签名。
+  - **完整包 APK 一键导入资源**：轻量化版支持自动扫描常见下载目录并一键从完整包 `.apk` 或 `data.zip` 解压部署资源，无需安装 >2 GB 大包。
+  - **右下角系统栏清晰度增强**：自动提实未悬停系统栏图标（`fc_*_1`）笔画不透明度并添加跟随淡入淡出的深色半透明底衬，白雪背景下依然清晰锐利。
+- **[v1.0.0](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.0)**（`vc52`）：相对于 [v0.99](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v0.99)（`vc37` / `1.1.3-starwhite`，早期原版 ~13 GB 外部目录测试归档）主要新增与修复：
   - **启动页与直装体验**：由旧版 `LauncherActivity` 列表启动升级为全屏声明启动页 `SplashActivity`，自动识别数据直入游戏，并支持一体包首次启动自解压部署。
   - **原生系统栏与原生存档直用**：抽离 `mobile_profile.rs` 与 `mobile_input.rs`，实现右下角原生按键 `1.7×` 放大 + 坐标反算、跨帧悬停与拖拽取消状态机、细笔画 `PrimTypeSprt` ±4px 邻域采样及弹窗光标唤醒，完整适配原生存档 / 读档 / 覆写 / `EXIT`。
   - **隐藏模式（HIDE）手势与返回键**：支持双指捏合缩放、单指拖动平移 CG，并仅在该模式下于 16:9 画幅左上角显示 `← 返回` 按钮。

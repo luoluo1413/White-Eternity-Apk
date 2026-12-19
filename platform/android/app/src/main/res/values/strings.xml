@@ -10,7 +10,13 @@
     <string name="onboard_step2">2. 放好之后回到这里，点下面的「导入游戏」。</string>
     <string name="onboard_step3">3. 允许「所有文件访问」权限。</string>
     <string name="onboard_import">导入游戏</string>
+    <string name="onboard_import_apk">从完整包 APK 一键导入资源</string>
     <string name="onboard_rescan">我已经放了，重新扫描</string>
+
+    <string name="apk_import_found_title">检测到完整安装包</string>
+    <string name="apk_import_found_msg">在手机中发现：\n%1$s（%2$s）\n\n无需安装完整包，是否直接从该 APK 一键导入游戏资源并启动？</string>
+    <string name="apk_import_confirm">一键导入</string>
+    <string name="apk_import_done">资源导入完成，正在启动…</string>
 
     <string name="allfiles_title">需要存储权限</string>
     <string name="allfiles_msg">要直接读取 StarWhite 里的游戏数据，需要「所有文件访问」权限。数据只在本机读取，不会上传。</string>

@@ -90,6 +90,16 @@
             android:text="@string/onboard_import" />
 
         <Button
+            android:id="@+id/btn_onboard_import_apk"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="16sp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:text="@string/onboard_import_apk" />
+
+        <Button
             android:id="@+id/btn_onboard_rescan"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

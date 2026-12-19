@@ -115,10 +115,36 @@ pub struct DebugPrimTile {
 }
 
 /// Delegate bottom-right system-bar icon scaling to the active mobile profile.
-fn scale_system_bar_quad(model: Mat4, dst_w: f32, dst_h: f32) -> (Mat4, f32, f32) {
-    crate::mobile_profile::active_profile()
+/// Returns `(model, dst_w, dst_h, was_scaled)`.
+fn scale_system_bar_quad(model: Mat4, dst_w: f32, dst_h: f32) -> (Mat4, f32, f32, bool) {
+    let (new_model, new_w, new_h) = crate::mobile_profile::active_profile()
         .system_bar
-        .scale_quad(model, dst_w, dst_h)
+        .scale_quad(model, dst_w, dst_h);
+    let was_scaled = (new_w - dst_w).abs() > 0.5 || (new_h - dst_h).abs() > 0.5;
+    (new_model, new_w, new_h, was_scaled)
+}
+
+/// Returns `true` for idle bottom-right system-bar icons (`fc_*_1`) that ship at ~20–55% alpha
+/// for desktop hover dimming, which makes them barely visible on mobile touchscreens.
+fn is_dim_system_bar_icon(path: &str, width: u32, height: u32) -> bool {
+    if !(24..=48).contains(&width) || !(24..=48).contains(&height) {
+        return false;
+    }
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let lower = file.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or(&lower);
+    stem.starts_with("fc_") && stem.ends_with("_1")
+}
+
+fn boost_dim_icon_alpha(img: &image::DynamicImage) -> image::DynamicImage {
+    let mut rgba = img.to_rgba8();
+    for px in rgba.pixels_mut() {
+        let a = px[3];
+        if a > 0 {
+            px[3] = ((a as f32 * 1.9).round().min(255.0)) as u8;
+        }
+    }
+    image::DynamicImage::ImageRgba8(rgba)
 }
 
 impl GpuPrimRenderer {
@@ -481,10 +507,22 @@ impl GpuPrimRenderer {
             // Fallback: recreate texture on format/size changes.
         }
 
-        let tex = if Self::use_nearest_graph_sampler(graph_id, graph) {
-            GpuTexture::new_nearest(resources, img, Some(&format!("graph_{}", graph_id)))
+        let boosted_img;
+        let upload_img = if is_dim_system_bar_icon(
+            graph.get_texture_path(),
+            img.width(),
+            img.height(),
+        ) {
+            boosted_img = boost_dim_icon_alpha(img);
+            &boosted_img
         } else {
-            GpuTexture::new(resources, img, Some(&format!("graph_{}", graph_id)))
+            img
+        };
+
+        let tex = if Self::use_nearest_graph_sampler(graph_id, graph) {
+            GpuTexture::new_nearest(resources, upload_img, Some(&format!("graph_{}", graph_id)))
+        } else {
+            GpuTexture::new(resources, upload_img, Some(&format!("graph_{}", graph_id)))
         };
         self.graph_cache.insert(
             graph_id,
@@ -520,7 +558,28 @@ impl GpuPrimRenderer {
         tex: DrawTextureKey,
         additive: bool,
     ) {
-        let (model, dst_w, dst_h) = scale_system_bar_quad(model, dst_w, dst_h);
+        let (model, dst_w, dst_h, was_scaled) = scale_system_bar_quad(model, dst_w, dst_h);
+        if was_scaled && !additive && color.w > 0.02 {
+            // Subtle dark translucent backing behind enlarged pale system-bar icons so they remain
+            // legible over bright snow/white dialogue boxes while tracking bar fade animations.
+            let pad = 1.5f32;
+            let bg_color = vec4(0.05, 0.08, 0.14, (0.42 * color.w).clamp(0.0, 1.0));
+            let bg_base = self.vertices.len() as u32;
+            let bp0 = model.transform_point3(vec3(-pad, dst_h + pad, 0.0));
+            let bp1 = model.transform_point3(vec3(-pad, -pad, 0.0));
+            let bp2 = model.transform_point3(vec3(dst_w + pad, dst_h + pad, 0.0));
+            let bp3 = model.transform_point3(vec3(dst_w + pad, -pad, 0.0));
+            let bv0 = PosColTexVertex { position: bp0, color: bg_color, texture_coordinate: vec2(0.0, 1.0) };
+            let bv1 = PosColTexVertex { position: bp1, color: bg_color, texture_coordinate: vec2(0.0, 0.0) };
+            let bv2 = PosColTexVertex { position: bp2, color: bg_color, texture_coordinate: vec2(1.0, 1.0) };
+            let bv3 = PosColTexVertex { position: bp3, color: bg_color, texture_coordinate: vec2(1.0, 0.0) };
+            self.vertices.extend_from_slice(&[bv0, bv1, bv2, bv2, bv1, bv3]);
+            self.draws.push(DrawItem {
+                tex: DrawTextureKey::White,
+                additive: false,
+                vertex_range: bg_base..bg_base + 6,
+            });
+        }
         let base = self.vertices.len() as u32;
 
         // Two triangles (0,1,2) (2,1,3)
