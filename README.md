@@ -13,6 +13,7 @@
     </a>
   </p>
   <p>
+    <a href="#实机预览">实机预览</a> ·
     <a href="#核心特性">核心特性</a> ·
     <a href="#操作速查">操作速查</a> ·
     <a href="#安装与使用">安装与使用</a> ·
@@ -27,6 +28,23 @@
 > 本项目由个人开发者落落（[@luoluo1413](https://github.com/luoluo1413)）基于 [xmoezzz/rfvp](https://github.com/xmoezzz/rfvp) 移植适配，仅供学习交流，**禁止用于任何商业用途**。
 >
 > 仓库与 Release 仅分发引擎源码与**不含任何游戏资源**的轻量更新包 APK（51.3 MB），请自备正版游戏数据后使用。
+
+<br />
+
+## 实机预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot_cg.jpg" alt="安卓真机 CG 与右下角系统栏实机截图" /><br />
+      <sub>1080p 真机实拍 · 淡粉紫圆角系统栏与全屏 CG 呈现</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot_dialogue.jpg" alt="安卓真机对话界面与统一字体实机截图" /><br />
+      <sub>对话界面实拍 · 统一字体排布、动态雪花与原生系统栏</sub>
+    </td>
+  </tr>
+</table>
 
 <br />
 
