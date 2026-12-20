@@ -3,8 +3,8 @@
   <h1>星辰恋曲的白色永恒 · Android 移植版</h1>
   <p>White Eternity FHD Re:Eternity · Powered by rfvp (Rust)</p>
   <p>
-    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4">
-      <img src="https://img.shields.io/badge/Release-v1.0.4-ff69b4?style=flat-square" alt="Release v1.0.4" />
+    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5">
+      <img src="https://img.shields.io/badge/Release-v1.0.5-ff69b4?style=flat-square" alt="Release v1.0.5" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android%209.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 9.0+ arm64-v8a" />
     <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20rfvp-orange?style=flat-square" alt="Rust rfvp" />
@@ -87,7 +87,7 @@
 
 ## 安装与使用
 
-1. 前往 [Releases v1.0.4](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.4-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
+1. 前往 [Releases v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.5-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
 2. 已安装旧版的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；首次安装可按以下任一方式载入数据：
    - 从完整包 APK 一键导入：打开后会自动扫描常见下载目录，也可点击「从完整包 APK 一键导入资源」直接选中完整包 `.apk` 或独立 `data.zip` 解压启动（无需安装大包与「所有文件访问」权限）。
    - 手动放置目录：将数据放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`，授权后下次直入游戏。
@@ -96,13 +96,19 @@
 
 ## 更新记录
 
+### [v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5)（vc66 · Latest）
+
+- **修复 Option 偏好重置**：安卓切后台（`onPause`）与手动存档后自动原子落盘 `rfvp_global.bin`，划掉后台重进游戏不再重置音量、已读跳过、文字速度等 Option 偏好。
+- **安卓文字观感优化**：小幅放大安卓端字号（`1.06×`）并增加 `+2px` 字间距，小屏阅读更清晰舒展且不撑爆对话框。
+- **包含 v1.0.4-beta 全部加固**：下载断点续传（Range）、字节数与 `SHA-256` 双校验、安装权限前置检查与缓存复用、无资源引导弹窗。
+
 ### [v1.0.4-beta](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4-beta)（vc65 · Pre-release）
 
 - **下载完整性加固**：应用内更新中途断流自动 Range 断点续传（最多 3 次），下载完成后先校验字节数再校验 `SHA-256`，修复偶发误报「SHA-256 校验不一致」。
 - **前置安装权限与缓存复用**：下载前先检查「安装未知应用」权限，授权返回后自动继续；已校验通过的安装包直接复用，避免重复下载。
 - **无资源引导弹窗**：未检测到游戏数据时新增资源下载引导弹窗。
 
-### [v1.0.4](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4)（vc64 · Latest）
+### [v1.0.4](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4)（vc64）
 
 - **隐藏模式自动隐藏返回键**：进入隐藏模式后左上角 `← 返回` 无操作 3 秒自动隐藏（轻触/拖动/缩放重新呼出并重置计时），方便纯净截图。
 - **界面文案统一优化**：整理引导页 3 步说明、权限引导与更新弹窗文案，明确区分完整包覆盖与首次导入流程，并提示保留游戏本体、存档与 Album。
