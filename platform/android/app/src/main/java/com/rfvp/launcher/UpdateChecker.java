@@ -60,6 +60,7 @@ final class UpdateChecker {
     };
 
     private static volatile boolean checkedThisProcess = false;
+    private static volatile UpdateInfo pendingUpdateAfterPermission = null;
 
     private UpdateChecker() {}
 
@@ -109,7 +110,7 @@ final class UpdateChecker {
         final File cacheDir = activity.getCacheDir();
 
         new Thread(() -> {
-            cleanupStaleFiles(cacheDir);
+            cleanupTmpFiles(cacheDir);
             UpdateInfo info = fetchLatestUpdateInfo();
             if (info == null) {
                 if (!silent) {
@@ -120,6 +121,7 @@ final class UpdateChecker {
             }
 
             if (info.versionCode <= currentVersionCode || info.apkUrls.isEmpty()) {
+                safeDelete(new File(new File(cacheDir, UPDATE_DIR_NAME), UPDATE_FILE_NAME));
                 if (!silent) {
                     runIfAlive(activity, () ->
                             Toast.makeText(activity, R.string.update_latest, Toast.LENGTH_SHORT).show());
@@ -145,17 +147,53 @@ final class UpdateChecker {
         }
     }
 
-    private static void cleanupStaleFiles(@NonNull File cacheDir) {
+    /** Called from Activity.onResume() to continue immediately after the user grants install permission. */
+    static void resumePendingUpdateIfAllowed(@NonNull AppCompatActivity activity) {
+        UpdateInfo pending = pendingUpdateAfterPermission;
+        if (pending == null) {
+            return;
+        }
+        if (activity.getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdateAfterPermission = null;
+            startDownload(activity, pending);
+        }
+    }
+
+    private static void cleanupTmpFiles(@NonNull File cacheDir) {
         File dir = new File(cacheDir, UPDATE_DIR_NAME);
         File[] files = dir.listFiles();
         if (files == null) {
             return;
         }
         for (File f : files) {
-            if (f.isFile()) {
+            if (f.isFile() && f.getName().endsWith(".tmp")) {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
+        }
+    }
+
+    private static boolean isCachedApkValid(@NonNull File apkFile, @NonNull UpdateInfo info) {
+        if (!apkFile.isFile() || apkFile.length() <= 0L) {
+            return false;
+        }
+        if (info.apkSizeBytes > 0L && apkFile.length() != info.apkSizeBytes) {
+            return false;
+        }
+        if (info.sha256.isEmpty()) {
+            return false;
+        }
+        try (InputStream in = new java.io.FileInputStream(apkFile)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                digest.update(buf, 0, n);
+            }
+            return toHexLower(digest.digest()).equals(info.sha256);
+        } catch (Exception e) {
+            Log.w(TAG, "isCachedApkValid failed: " + e.getMessage());
+            return false;
         }
     }
 
@@ -228,13 +266,38 @@ final class UpdateChecker {
         new AlertDialog.Builder(activity)
                 .setTitle(activity.getString(R.string.update_found_title, info.versionName))
                 .setMessage(msg)
-                .setPositiveButton(R.string.update_now, (d, w) -> startDownload(activity, info))
+                .setPositiveButton(R.string.update_now, (d, w) -> beginUpdateFlow(activity, info))
                 .setNegativeButton(R.string.update_later, null)
                 .setNeutralButton(R.string.update_ignore, (d, w) ->
                         activity.getSharedPreferences(SETTINGS_NAME, AppCompatActivity.MODE_PRIVATE)
                                 .edit()
                                 .putLong(IGNORED_VERSION_KEY, info.versionCode)
                                 .apply())
+                .show();
+    }
+
+    private static void beginUpdateFlow(@NonNull AppCompatActivity activity, @NonNull UpdateInfo info) {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdateAfterPermission = info;
+            showInstallPermissionDialog(activity);
+            return;
+        }
+        pendingUpdateAfterPermission = null;
+        startDownload(activity, info);
+    }
+
+    private static void showInstallPermissionDialog(@NonNull AppCompatActivity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("需要允许安装应用")
+                .setMessage("请在系统设置中允许「星辰恋曲的白色永恒」安装未知应用，开启后返回游戏即可自动继续覆盖安装（保留游戏本体、存档与 Album）。")
+                .setPositiveButton("去设置", (d, w) -> {
+                    Intent settingsIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + activity.getPackageName()));
+                    settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(settingsIntent);
+                })
+                .setNegativeButton(R.string.update_later, (d, w) -> pendingUpdateAfterPermission = null)
                 .show();
     }
 
@@ -284,6 +347,20 @@ final class UpdateChecker {
 
             File tmpFile = new File(updateDir, UPDATE_TMP_NAME);
             File finalFile = new File(updateDir, UPDATE_FILE_NAME);
+            if (finalFile.exists()) {
+                runIfAlive(activity, () -> {
+                    bar.setIndeterminate(true);
+                    statusLabel.setText(R.string.update_verifying);
+                });
+                if (isCachedApkValid(finalFile, info)) {
+                    runIfAlive(activity, () -> {
+                        dialog.dismiss();
+                        launchInstaller(activity, finalFile);
+                    });
+                    return;
+                }
+                safeDelete(finalFile);
+            }
             String lastError = "所有更新源均不可用";
 
             for (int i = 0; i < info.apkUrls.size(); i++) {
@@ -406,18 +483,7 @@ final class UpdateChecker {
     private static void launchInstaller(@NonNull AppCompatActivity activity, @NonNull File apkFile) {
         try {
             if (!activity.getPackageManager().canRequestPackageInstalls()) {
-                new AlertDialog.Builder(activity)
-                        .setTitle("需要允许安装应用")
-                        .setMessage("请在系统设置中允许「星辰恋曲的白色永恒」安装未知应用，返回后再次点击更新即可覆盖安装（保留游戏本体、存档与 Album）。")
-                        .setPositiveButton("去设置", (d, w) -> {
-                            Intent settingsIntent = new Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + activity.getPackageName()));
-                            settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            activity.startActivity(settingsIntent);
-                        })
-                        .setNegativeButton(R.string.update_later, null)
-                        .show();
+                showInstallPermissionDialog(activity);
                 return;
             }
             Uri uri = FileProvider.getUriForFile(

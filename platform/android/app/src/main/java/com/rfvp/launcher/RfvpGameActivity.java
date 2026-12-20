@@ -523,6 +523,7 @@ public final class RfvpGameActivity extends AppCompatActivity
             NativeRfvp.setSuspended(handle, false);
         }
         maybeStartFrameLoop();
+        UpdateChecker.resumePendingUpdateIfAllowed(this);
     }
 
     @Override
