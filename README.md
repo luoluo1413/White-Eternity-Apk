@@ -78,6 +78,7 @@
 
 ### [v1.0.3](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3)（vc63 · Latest）
 
+- **隐藏模式自动隐藏返回键**：进入隐藏模式后左上角 `← 返回` 无操作 3 秒自动隐藏（轻触/拖动/缩放重新呼出并重置计时），方便纯净截图。
 - **原子存档写入**：`std_fs.rs` 写入存档与 `rfvp_global.bin` 改为先写同目录 `.tmp` 并 `sync_all()` 刷盘，成功后 `rename` 原子替换，防止中途杀进程/断电/空间满损坏原存档。
 - **安装权限引导**：应用内更新拉起安装器前检查 `canRequestPackageInstalls()`，未授权时弹窗引导前往系统设置开启「安装未知应用」。
 
