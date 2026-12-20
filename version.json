@@ -5,7 +5,7 @@
   "sha256": "4187a9bb92f76cafc2c8e9daddc8a9df0173581baeefa761030429b32d94a743",
   "changelog": "1. 存档写入改为原子替换（先写同目录 .tmp 并 sync_all 刷盘，再 rename 覆盖），避免覆盖存档/Album 时中途中断损坏原文件。\n2. 应用内更新拉起安装器前增加「安装未知应用」权限检查，未授权时弹窗引导前往系统设置开启。\n3. 含 v1.0.2 全部改进（雪花流畅度优化、字体统一、读档淡入修复、国内优先应用内更新）。",
   "apk_urls": [
-    "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.3/White-Eternity-v1.0.3-updater-no-data.apk",
+    "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.3/%E6%98%9F%E8%BE%B0%E6%81%8B%E6%9B%B2%E7%9A%84%E7%99%BD%E8%89%B2%E6%B0%B8%E6%81%92-v1.0.3-%E8%BD%BB%E9%87%8F%E6%9B%B4%E6%96%B0%E5%8C%85(%E9%9C%80%E6%90%AD%E9%85%8D%E5%AE%8C%E6%95%B4%E5%8C%85).apk",
     "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.3/White-Eternity-v1.0.3-updater-no-data.apk"
   ]
 }
