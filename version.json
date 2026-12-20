@@ -1,11 +1,11 @@
 {
-  "version_code": 62,
-  "version_name": "v1.0.2",
-  "apk_size_bytes": 53760386,
-  "sha256": "fd89d70e641afaf1b2f6be681991375ac892d4af9caf52c0d85537cd9d53de84",
-  "changelog": "1. 彻底优化点击推进剧情时的雪花动效卡顿（GPU 缩略图缩放 + 异步回读 + 延迟序列化 SaveCreate(3)）。\n2. 统一对话框字体大小（优先使用游戏内置 snow.ttf，避免中日共用汉字与简体字混排）。\n3. 新增 WebP 贴图 LRU 解码缓存（128 MB）与 WMP2 多帧并行解码，移除残留调试文件写入。\n4. 调整右下角系统栏圆角底衬为淡粉紫配色，更贴合对话框风格。\n5. 修复读档后当前句对话文字变淡的问题（存档时结算淡入终值，并兼容修复旧存档）。\n6. 新增国内优先（Gitee 主源 + GitHub 备源）的 51 MB 轻量更新包应用内检查更新与一键覆盖安装（保留游戏本体、存档与 Album）。",
+  "version_code": 63,
+  "version_name": "v1.0.3",
+  "apk_size_bytes": 53760405,
+  "sha256": "4187a9bb92f76cafc2c8e9daddc8a9df0173581baeefa761030429b32d94a743",
+  "changelog": "1. 存档写入改为原子替换（先写同目录 .tmp 并 sync_all 刷盘，再 rename 覆盖），避免覆盖存档/Album 时中途中断损坏原文件。\n2. 应用内更新拉起安装器前增加「安装未知应用」权限检查，未授权时弹窗引导前往系统设置开启。\n3. 含 v1.0.2 全部改进（雪花流畅度优化、字体统一、读档淡入修复、国内优先应用内更新）。",
   "apk_urls": [
-    "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.2/White-Eternity-v1.0.2-updater-no-data.apk",
-    "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.2/White-Eternity-v1.0.2-updater-no-data.apk"
+    "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.3/White-Eternity-v1.0.3-updater-no-data.apk",
+    "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.3/White-Eternity-v1.0.3-updater-no-data.apk"
   ]
 }

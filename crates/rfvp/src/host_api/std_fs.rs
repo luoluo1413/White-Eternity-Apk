@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use real_std::fs;
-use real_std::io::{Read, Seek, SeekFrom};
+use real_std::io::{Read, Seek, SeekFrom, Write};
 use real_std::path::PathBuf;
 
 use super::{RfvpError, RfvpFile, RfvpResult, RfvpStorage};
@@ -69,7 +69,30 @@ impl RfvpStorage for StdDir {
         if let Some(parent) = resolved.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        fs::write(resolved, bytes).map_err(|_| RfvpError::Io)
+
+        let mut tmp_name = resolved
+            .file_name()
+            .map(|n| n.to_os_string())
+            .ok_or(RfvpError::Io)?;
+        tmp_name.push(".tmp");
+        let tmp_path = resolved.with_file_name(tmp_name);
+
+        let write_res = (|| -> real_std::io::Result<()> {
+            let mut file = fs::File::create(&tmp_path)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            Ok(())
+        })();
+        if write_res.is_err() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(RfvpError::Io);
+        }
+
+        if fs::rename(&tmp_path, &resolved).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(RfvpError::Io);
+        }
+        Ok(())
     }
 
     fn exists(&self, path: &str) -> bool {

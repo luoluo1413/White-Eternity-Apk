@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.format.Formatter;
 import android.util.Log;
 import android.widget.LinearLayout;
@@ -404,6 +405,21 @@ final class UpdateChecker {
 
     private static void launchInstaller(@NonNull AppCompatActivity activity, @NonNull File apkFile) {
         try {
+            if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                new AlertDialog.Builder(activity)
+                        .setTitle("需要允许安装应用")
+                        .setMessage("请在系统设置中允许「星辰恋曲的白色永恒」安装未知应用，返回后再次点击更新即可覆盖安装（保留游戏本体与存档）。")
+                        .setPositiveButton("去设置", (d, w) -> {
+                            Intent settingsIntent = new Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName()));
+                            settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            activity.startActivity(settingsIntent);
+                        })
+                        .setNegativeButton(R.string.update_later, null)
+                        .show();
+                return;
+            }
             Uri uri = FileProvider.getUriForFile(
                     activity, activity.getPackageName() + ".fileprovider", apkFile);
             Intent intent = new Intent(Intent.ACTION_VIEW);
