@@ -59,6 +59,11 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
             "/sdcard/Games/StarWhite"
     };
 
+    private static final String RESOURCE_GUIDE_URL_1 =
+            "https://www.touchgal.pro/80c0f752/resource/96786";
+    private static final String RESOURCE_GUIDE_URL_2 =
+            "https://www.zfsya.moe/92392.html";
+
     private GameLibrary library;
     private GameAdapter adapter;
     private RecyclerView grid;
@@ -137,6 +142,8 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
                 maybePromptBundledApk();
             }
         });
+        Button onboardGetResource = findViewById(R.id.btn_onboard_get_resource);
+        onboardGetResource.setOnClickListener(v -> showResourceGuideDialog());
 
         SwitchCompat textHidpiSwitch = findViewById(R.id.switch_text_hidpi);
         boolean textHidpiEnabled = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
@@ -168,6 +175,12 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
         new Thread(() -> {
             File apk = EmbeddedData.findBundledApkInCommonDirs();
             if (apk == null) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || adapter.getItemCount() > 0) {
+                        return;
+                    }
+                    showResourceGuideDialog();
+                });
                 return;
             }
             runOnUiThread(() -> {
@@ -184,6 +197,32 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
                         .show();
             });
         }, "scan-bundled-apk").start();
+    }
+
+    private void showResourceGuideDialog() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.resource_guide_title)
+                .setMessage(R.string.resource_guide_msg)
+                .setPositiveButton(R.string.resource_guide_site1, (d, w) ->
+                        openExternalUrl(RESOURCE_GUIDE_URL_1))
+                .setNeutralButton(R.string.resource_guide_site2, (d, w) ->
+                        openExternalUrl(RESOURCE_GUIDE_URL_2))
+                .setNegativeButton(R.string.resource_guide_later, null)
+                .show();
+    }
+
+    private void openExternalUrl(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.open_url_failed, e.getMessage()),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void onBundledApkPicked(@Nullable Uri uri) {

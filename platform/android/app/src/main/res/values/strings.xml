@@ -12,6 +12,14 @@
     <string name="onboard_import">导入游戏</string>
     <string name="onboard_import_apk">从完整包 APK 一键导入资源</string>
     <string name="onboard_rescan">我已经放了，重新扫描</string>
+    <string name="onboard_get_resource">没有完整包？前往资源站下载</string>
+
+    <string name="resource_guide_title">未检测到游戏资源</string>
+    <string name="resource_guide_msg">当前为轻量更新包（不含游戏本体），且未在手机中找到游戏数据或完整包 APK。\n\n可前往以下页面获取完整包，下载后回到本应用即可一键导入资源（或直接安装完整包）：</string>
+    <string name="resource_guide_site1">TouchGal（百度/移动云盘）</string>
+    <string name="resource_guide_site2">宅方社</string>
+    <string name="resource_guide_later">我已有资源，稍后导入</string>
+    <string name="open_url_failed">无法打开浏览器：%1$s</string>
 
     <string name="apk_import_found_title">检测到完整安装包</string>
     <string name="apk_import_found_msg">在手机中发现：\n%1$s（%2$s）\n\n无需安装完整包，是否直接从该 APK 一键导入游戏资源并启动？</string>

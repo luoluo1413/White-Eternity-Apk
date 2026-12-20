@@ -386,47 +386,113 @@ final class UpdateChecker {
                     }
 
                     long contentLen = conn.getContentLengthLong();
-                    long total = contentLen > 0L ? contentLen : info.apkSizeBytes;
-                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                    long expectedSize = info.apkSizeBytes > 0L ? info.apkSizeBytes : contentLen;
+                    long total = expectedSize > 0L ? expectedSize : contentLen;
 
                     safeDelete(tmpFile);
                     long downloaded = 0L;
                     long lastUiUpdate = 0L;
                     byte[] buf = new byte[64 * 1024];
+                    int attempt = 0;
+                    final int maxAttempts = 3;
+                    boolean downloadComplete = false;
+                    boolean fatalHttp = false;
 
-                    try (InputStream in = conn.getInputStream();
-                         FileOutputStream out = new FileOutputStream(tmpFile)) {
-                        int n;
-                        while ((n = in.read(buf)) != -1) {
-                            if (cancelled.get()) {
+                    while (attempt < maxAttempts) {
+                        attempt++;
+                        if (attempt > 1) {
+                            conn.disconnect();
+                            String rangeHeader = downloaded > 0L ? ("bytes=" + downloaded + "-") : null;
+                            conn = openWithRedirects(url, 15000, 30000, rangeHeader);
+                            code = conn.getResponseCode();
+                            if (code == HttpURLConnection.HTTP_PARTIAL && downloaded > 0L) {
+                                // Resume appending from existing tmpFile
+                            } else if (code >= 200 && code < 300) {
+                                // Server ignored Range; restart cleanly from 0
                                 safeDelete(tmpFile);
-                                return;
-                            }
-                            out.write(buf, 0, n);
-                            digest.update(buf, 0, n);
-                            downloaded += n;
-
-                            long now = SystemClock.uptimeMillis();
-                            if (now - lastUiUpdate >= 120L || (total > 0L && downloaded >= total)) {
-                                lastUiUpdate = now;
-                                final long doneSnap = downloaded;
-                                final long totalSnap = total;
-                                runIfAlive(activity, () -> {
-                                    if (totalSnap > 0L) {
-                                        bar.setIndeterminate(false);
-                                        bar.setProgress((int) Math.min(1000L, doneSnap * 1000L / totalSnap));
-                                        statusLabel.setText(
-                                                Formatter.formatFileSize(activity, doneSnap)
-                                                        + " / "
-                                                        + Formatter.formatFileSize(activity, totalSnap));
-                                    } else {
-                                        bar.setIndeterminate(true);
-                                        statusLabel.setText(Formatter.formatFileSize(activity, doneSnap));
-                                    }
-                                });
+                                downloaded = 0L;
+                                long retryLen = conn.getContentLengthLong();
+                                if (expectedSize <= 0L && retryLen > 0L) {
+                                    expectedSize = retryLen;
+                                    total = retryLen;
+                                }
+                            } else {
+                                lastError = "HTTP " + code;
+                                Log.w(TAG, "APK retry HTTP " + code + " from " + url);
+                                fatalHttp = (code >= 400 && code < 500 && code != 408 && code != 429);
+                                break;
                             }
                         }
-                        out.flush();
+
+                        boolean append = (attempt > 1 && code == HttpURLConnection.HTTP_PARTIAL && downloaded > 0L);
+                        try (InputStream in = conn.getInputStream();
+                             FileOutputStream out = new FileOutputStream(tmpFile, append)) {
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (cancelled.get()) {
+                                    safeDelete(tmpFile);
+                                    return;
+                                }
+                                out.write(buf, 0, n);
+                                downloaded += n;
+
+                                long now = SystemClock.uptimeMillis();
+                                if (now - lastUiUpdate >= 120L || (total > 0L && downloaded >= total)) {
+                                    lastUiUpdate = now;
+                                    final long doneSnap = downloaded;
+                                    final long totalSnap = total;
+                                    runIfAlive(activity, () -> {
+                                        if (totalSnap > 0L) {
+                                            bar.setIndeterminate(false);
+                                            bar.setProgress((int) Math.min(1000L, doneSnap * 1000L / totalSnap));
+                                            statusLabel.setText(
+                                                    Formatter.formatFileSize(activity, doneSnap)
+                                                            + " / "
+                                                            + Formatter.formatFileSize(activity, totalSnap));
+                                        } else {
+                                            bar.setIndeterminate(true);
+                                            statusLabel.setText(Formatter.formatFileSize(activity, doneSnap));
+                                        }
+                                    });
+                                }
+                            }
+                            out.flush();
+                        } catch (IOException ioEx) {
+                            Log.w(TAG, "APK stream interrupted (attempt " + attempt + "/" + maxAttempts
+                                    + ", got " + downloaded + "/" + expectedSize + "): " + ioEx.getMessage());
+                            if (attempt >= maxAttempts) {
+                                throw ioEx;
+                            }
+                            continue;
+                        }
+
+                        if (expectedSize <= 0L || downloaded == expectedSize) {
+                            downloadComplete = true;
+                            break;
+                        }
+                        if (downloaded > expectedSize) {
+                            // Corrupted/oversized stream; restart from 0 next attempt
+                            Log.w(TAG, "APK oversized (" + downloaded + " > " + expectedSize + "), restarting");
+                            safeDelete(tmpFile);
+                            downloaded = 0L;
+                        } else {
+                            Log.w(TAG, "APK early EOF (attempt " + attempt + "/" + maxAttempts
+                                    + ", got " + downloaded + "/" + expectedSize + "), resuming");
+                        }
+                    }
+
+                    if (fatalHttp) {
+                        safeDelete(tmpFile);
+                        continue;
+                    }
+                    if (!downloadComplete) {
+                        safeDelete(tmpFile);
+                        lastError = "下载不完整 ("
+                                + Formatter.formatFileSize(activity, downloaded)
+                                + " / "
+                                + Formatter.formatFileSize(activity, expectedSize) + ")";
+                        Log.w(TAG, "Incomplete APK from " + url + ": " + downloaded + "/" + expectedSize);
+                        continue;
                     }
 
                     if (!info.sha256.isEmpty()) {
@@ -434,11 +500,14 @@ final class UpdateChecker {
                             bar.setIndeterminate(true);
                             statusLabel.setText(R.string.update_verifying);
                         });
-                        String actualHash = toHexLower(digest.digest());
+                        String actualHash = computeSha256(tmpFile);
                         if (!actualHash.equals(info.sha256)) {
                             safeDelete(tmpFile);
-                            lastError = "SHA-256 校验不一致";
-                            Log.w(TAG, "SHA-256 mismatch from " + url + ": got " + actualHash);
+                            String gotShort = actualHash.length() >= 8 ? actualHash.substring(0, 8) : actualHash;
+                            String expShort = info.sha256.length() >= 8 ? info.sha256.substring(0, 8) : info.sha256;
+                            lastError = "SHA-256 校验不一致 (" + gotShort + "≠" + expShort + ")";
+                            Log.w(TAG, "SHA-256 mismatch from " + url + ": got=" + actualHash
+                                    + " expected=" + info.sha256 + " size=" + tmpFile.length());
                             continue;
                         }
                     }
@@ -503,6 +572,14 @@ final class UpdateChecker {
 
     private static HttpURLConnection openWithRedirects(
             @NonNull String startUrl, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        return openWithRedirects(startUrl, connectTimeoutMs, readTimeoutMs, null);
+    }
+
+    private static HttpURLConnection openWithRedirects(
+            @NonNull String startUrl,
+            int connectTimeoutMs,
+            int readTimeoutMs,
+            @Nullable String rangeHeader) throws IOException {
         String current = startUrl;
         for (int i = 0; i <= MAX_REDIRECTS; i++) {
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
@@ -511,6 +588,12 @@ final class UpdateChecker {
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept", "*/*");
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Pragma", "no-cache");
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
             conn.connect();
 
             int code = conn.getResponseCode();
@@ -543,6 +626,22 @@ final class UpdateChecker {
                 }
             }
             return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private static String computeSha256(@NonNull File file) throws IOException {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                digest.update(buf, 0, n);
+            }
+            return toHexLower(digest.digest());
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("SHA-256 failed", e);
         }
     }
 
