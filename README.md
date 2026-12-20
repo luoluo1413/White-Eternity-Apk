@@ -26,16 +26,16 @@
 > [!IMPORTANT]
 > 本项目由个人开发者落落（[@luoluo1413](https://github.com/luoluo1413)）基于 [xmoezzz/rfvp](https://github.com/xmoezzz/rfvp) 移植适配，仅供学习交流，**禁止用于任何商业用途**。
 >
-> 仓库与 Release 仅分发引擎源码与**不含任何游戏资源**的轻量化版 APK（51.2 MB），请自备正版游戏数据后使用。
+> 仓库与 Release 仅分发引擎源码与**不含任何游戏资源**的轻量更新包 APK（51.3 MB），请自备正版游戏数据后使用。
 
 <br />
 
 ## 核心特性
 
-- 原生系统栏与存档直用：完整保留 FVP 原生右下角按键与存档 / 读档 / 覆写 / EXIT 界面，放大 1.7× 并增强半透明图标清晰度，配合跨帧悬停状态机与细笔画命中容差稳定触控。
-- 隐藏模式与多设备适配：支持双指缩放、单指拖动平移 CG，仅在隐藏模式下于 16:9 画幅左上角显示 `← 返回`；渲染、触控与控件定位共用同一套等比画幅变换。
+- 原生系统栏与存档直用：完整保留 FVP 原生右下角按键与存档 / 读档 / 覆写 / EXIT 界面，放大 1.7× 并增强半透明图标清晰度，配合淡粉紫圆角底衬与跨帧悬停状态机稳定触控。
+- 隐藏模式与多设备适配：支持双指缩放、单指拖动平移 CG，仅在隐藏模式下于 16:9 画幅左上角显示 `← 返回`（无操作 3 秒自动隐藏，触摸重新呼出）；渲染、触控与控件定位共用同一套等比画幅变换。
 - OP / ED 音画与双击跳过：支持 WMV 视频与 WMA 伴奏同步播放；播放期间在屏幕任意位置 1.2 秒内轻点两下即可呼出右上角 `跳过 »` 按钮（5 秒自动隐藏）。
-- 兼容修复与启动体验：新增全屏声明启动页与完整包 APK 一键导入资源；修复 `WIMG+hzc1` 转场蒙版解包黑屏与热路径写盘卡顿；使用独立包名 `com.luoluo.whiteeternity` 并补全 `v1 / v2 / v3` 签名。
+- 稳定与更新体验：内置全屏声明启动页、完整包 APK 一键导入与国内优先应用内更新（Gitee 主源 + GitHub 备源，自动校验 `SHA-256`）；修复 `WIMG+hzc1` 蒙版黑屏与每句点击卡顿，采用原子存档写入、独立包名 `com.luoluo.whiteeternity` 与 `v1 / v2 / v3` 签名。
 
 <details>
 <summary>查看主要适配源码模块</summary>
@@ -44,10 +44,12 @@
 
 - [`mobile_profile.rs`](crates/rfvp/src/mobile_profile.rs)：系统栏缩放、热区与脚本提示位配置（支持外置 [`game_profile.example.json`](game_profile.example.json)）
 - [`mobile_input.rs`](crates/rfvp/src/mobile_input.rs)：跨帧悬停与拖拽取消状态机、等比坐标反算、隐藏模式与动画状态联动
-- [`gpu_prim.rs`](crates/rfvp/src/rendering/gpu_prim.rs)：系统栏放大、未悬停图标清晰度增强与深色半透明底衬
-- [`texture.rs`](crates/rfvp/src/subsystem/resources/texture.rs)：`WIMG + NVSG + hzc1` 转场蒙版与外字解包兼容
-- [`RfvpGameActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/RfvpGameActivity.java)：沉浸式宿主、双指缩放、画幅内 `← 返回` 与 OP 双击 `跳过 »`
+- [`gpu_prim.rs`](crates/rfvp/src/rendering/gpu_prim.rs)：系统栏放大、未悬停图标清晰度增强与淡粉紫圆角底衬
+- [`texture.rs`](crates/rfvp/src/subsystem/resources/texture.rs)：`WIMG + NVSG + hzc1` 转场蒙版解包、128 MB WebP LRU 缓存与 `WMP2` 并行解码
+- [`std_fs.rs`](crates/rfvp/src/host_api/std_fs.rs)：同目录 `.tmp` + `sync_all()` + `rename` 原子存档写入
+- [`RfvpGameActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/RfvpGameActivity.java)：沉浸式宿主、双指缩放、3 秒自动隐藏 `← 返回` 与 OP 双击 `跳过 »`
 - [`SplashActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/SplashActivity.java)：声明启动页、自动识别直入与内置数据自解压
+- [`UpdateChecker.java`](platform/android/app/src/main/java/com/rfvp/launcher/UpdateChecker.java)：Gitee 主源 + GitHub 备源应用内更新、`SHA-256` 校验与安装权限引导
 
 </details>
 
@@ -59,7 +61,7 @@
 | :--- | :--- | :--- |
 | 正常对话 | 单指轻点 | 推进剧情 / 跳过当前打字 |
 | 系统菜单 | 右下角系统栏 | 原版 SAVE / LOAD / LOG / HIDE 等功能 |
-| 隐藏鉴赏 | 双指捏合 / 单指拖动 | 缩放与平移 CG，左上角 `← 返回` 退出 |
+| 隐藏鉴赏 | 双指捏合 / 单指拖动 | 缩放与平移 CG，左上角 `← 返回` 退出（3 秒无操作自动隐藏） |
 | OP / ED | 1.2 秒内连点两下 | 右上角呼出 `跳过 »`（5 秒自动隐藏） |
 | 通用返回 | 系统返回键 / 侧滑 | 等效右键与 `Esc` |
 
@@ -68,7 +70,7 @@
 ## 安装与使用
 
 1. 前往 [Releases v1.0.3](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.3-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
-2. 已安装旧版完整包的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；首次安装可按以下任一方式载入数据：
+2. 已安装旧版的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；首次安装可按以下任一方式载入数据：
    - 从完整包 APK 一键导入：打开后会自动扫描常见下载目录，也可点击「从完整包 APK 一键导入资源」直接选中完整包 `.apk` 或独立 `data.zip` 解压启动（无需安装大包与「所有文件访问」权限）。
    - 手动放置目录：将数据放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`，授权后下次直入游戏。
 
@@ -115,7 +117,7 @@
 # 编译 arm64-v8a Rust 动态库
 cargo ndk -t arm64-v8a -o platform/android/app/src/main/jniLibs build --release -p rfvp --lib
 
-# 构建轻量化版 Release APK（一体包可附带 -PbundleData=true）
+# 构建轻量更新包 Release APK（一体直装包可附带 -PbundleData=true）
 Set-Location platform/android
 .\gradlew.bat :app:assembleRelease
 ```

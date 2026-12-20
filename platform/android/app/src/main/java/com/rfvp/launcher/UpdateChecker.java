@@ -408,7 +408,7 @@ final class UpdateChecker {
             if (!activity.getPackageManager().canRequestPackageInstalls()) {
                 new AlertDialog.Builder(activity)
                         .setTitle("需要允许安装应用")
-                        .setMessage("请在系统设置中允许「星辰恋曲的白色永恒」安装未知应用，返回后再次点击更新即可覆盖安装（保留游戏本体与存档）。")
+                        .setMessage("请在系统设置中允许「星辰恋曲的白色永恒」安装未知应用，返回后再次点击更新即可覆盖安装（保留游戏本体、存档与 Album）。")
                         .setPositiveButton("去设置", (d, w) -> {
                             Intent settingsIntent = new Intent(
                                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
