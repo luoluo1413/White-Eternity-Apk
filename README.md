@@ -96,7 +96,7 @@
 
 ## 更新记录
 
-### v1.0.4-beta（vc65 · Pre-release）
+### [v1.0.4-beta](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4-beta)（vc65 · Pre-release）
 
 - **下载完整性加固**：应用内更新中途断流自动 Range 断点续传（最多 3 次），下载完成后先校验字节数再校验 `SHA-256`，修复偶发误报「SHA-256 校验不一致」。
 - **前置安装权限与缓存复用**：下载前先检查「安装未知应用」权限，授权返回后自动继续；已校验通过的安装包直接复用，避免重复下载。
