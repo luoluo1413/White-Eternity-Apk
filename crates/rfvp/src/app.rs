@@ -972,6 +972,9 @@ impl App {
             let nls = gd.get_nls();
             if let Ok(true) = gd.save_manager.try_commit_local_savedata(nls.clone()) {
                 gd.save_manager.consume_save_write_result();
+                if let Err(e) = crate::subsystem::global_savedata::save_global_savedata_v1(&gd) {
+                    log::error!("Failed to save global savedata after SaveWrite: {:#}", e);
+                }
             }
         }
 
@@ -2149,6 +2152,11 @@ impl App {
         let gd = gd_read(&self.game_data);
         let audio = gd.audio_manager();
         audio.set_suspended(suspended);
+        if suspended {
+            if let Err(e) = crate::subsystem::global_savedata::save_global_savedata_v1(&gd) {
+                log::error!("Failed to save global savedata on suspend: {:#}", e);
+            }
+        }
     }
 
     /// Open the engine's own save / load slot picker from the Android host.

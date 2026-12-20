@@ -1751,12 +1751,24 @@ impl TextItem {
 
     #[inline]
     fn layout_extra_advance_px(outline: u8, distance: u8) -> i32 {
-        ((2 * outline as i32) + distance as i32 + 3) / 4
+        let base = ((2 * outline as i32) + distance as i32 + 3) / 4;
+        #[cfg(target_os = "android")]
+        {
+            base + 2
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            base
+        }
     }
 
     #[inline]
     fn effective_gdi_font_size(size: f32, outline: u8, distance: u8) -> f32 {
-        let eff = 0.95f32 * (size - (outline as f32 * 0.5) - (distance as f32 * 0.25));
+        #[cfg(target_os = "android")]
+        let scale = 1.06f32;
+        #[cfg(not(target_os = "android"))]
+        let scale = 0.95f32;
+        let eff = scale * (size - (outline as f32 * 0.5) - (distance as f32 * 0.25));
         eff.max(1.0)
     }
 
