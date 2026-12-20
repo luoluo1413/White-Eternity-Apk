@@ -1,11 +1,11 @@
 {
-  "version_code": 64,
-  "version_name": "v1.0.4",
-  "apk_size_bytes": 53760437,
-  "sha256": "530bbd2ed3d14164f8f810b5c05fa77fc063ce9d7ebfb790fdfa56b9ea665dcf",
-  "changelog": "1. 隐藏模式下左上角「← 返回」按钮无操作 3 秒自动隐藏（轻触/拖动/缩放重新呼出并重置计时），方便纯净截图。\n2. 统一优化引导页 3 步说明、权限引导与更新弹窗文案，明确区分完整包覆盖与首次导入流程。\n3. 含 v1.0.3 / v1.0.2 全部改进（原子存档写入、安装权限引导、雪花流畅度优化、字体统一、读档淡入修复与国内优先应用内更新）。",
-  "apk_urls": [
-    "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.4/White-Eternity-v1.0.4-updater-no-data.apk",
-    "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.4/White-Eternity-v1.0.4-updater-no-data.apk"
-  ]
+    "version_code":  65,
+    "version_name":  "v1.0.4-beta",
+    "apk_size_bytes":  53780089,
+    "sha256":  "37475c35fc17dd10fe6f673fe2c1343e3a51a37b5c9489757af962ef19e30521",
+    "changelog":  "1. 更新下载完整性加固：下载中途断流自动断点续传（Range，最多 3 次），下完先校验字节数再做 SHA-256，修复偶发误报「SHA-256 校验不一致」。\n2. 下载前先检查「安装未知应用」权限，授权返回后自动继续；已校验通过的安装包自动复用，免重复下载。\n3. 未检测到游戏资源时新增资源下载引导弹窗。\n4. 含 v1.0.4 全部改进（隐藏模式返回键 3 秒自动隐藏、原子存档写入、国内优先应用内更新等）。",
+    "apk_urls":  [
+                     "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.4-beta/White-Eternity-v1.0.4-beta-updater-no-data.apk",
+                     "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.4-beta/White-Eternity-v1.0.4-beta-updater-no-data.apk"
+                 ]
 }
