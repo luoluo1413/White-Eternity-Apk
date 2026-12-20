@@ -82,12 +82,20 @@ public final class RfvpGameActivity extends AppCompatActivity
     private static final long MOVIE_TAP_MAX_DURATION_MS = 600L;
     private static final long MOVIE_DOUBLE_TAP_WINDOW_MS = 1200L;
     private static final long MOVIE_SKIP_AUTO_HIDE_MS = 5000L;
+    private static final long BACK_BTN_AUTO_HIDE_MS = 3000L;
 
     private Button backBtn;
     private boolean backBtnVisible = false;
+    private boolean hideModeActive = false;
     private Button skipMovieBtn;
     private boolean moviePlaying = false;
     private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable hideBackBtnRunnable = () -> {
+        if (backBtn != null) {
+            backBtn.setVisibility(View.GONE);
+        }
+        backBtnVisible = false;
+    };
     private final Runnable hideSkipMovieRunnable = () -> {
         if (skipMovieBtn != null) {
             skipMovieBtn.setVisibility(View.GONE);
@@ -208,6 +216,7 @@ public final class RfvpGameActivity extends AppCompatActivity
         lp.topMargin = dp(20);
         btn.setLayoutParams(lp);
         btn.setOnClickListener(v -> {
+            uiHandler.removeCallbacks(hideBackBtnRunnable);
             if (handle != 0) {
                 NativeRfvp.touch(handle, 4, 0.0, 0.0);
             }
@@ -215,6 +224,18 @@ public final class RfvpGameActivity extends AppCompatActivity
         parent.addView(btn);
         backBtn = btn;
         backBtnVisible = false;
+    }
+
+    private void showBackButtonTemporarily() {
+        if (backBtn == null || !hideModeActive) {
+            return;
+        }
+        if (!backBtnVisible) {
+            backBtn.setVisibility(View.VISIBLE);
+            backBtnVisible = true;
+        }
+        uiHandler.removeCallbacks(hideBackBtnRunnable);
+        uiHandler.postDelayed(hideBackBtnRunnable, BACK_BTN_AUTO_HIDE_MS);
     }
 
     /** Top-right "跳过 »" pill button revealed on double-tap during OP/ED cutscene playback. */
@@ -706,9 +727,17 @@ public final class RfvpGameActivity extends AppCompatActivity
             return;
         }
         boolean hideNow = (status & 2) != 0;
-        if (backBtn != null && hideNow != backBtnVisible) {
-            backBtnVisible = hideNow;
-            backBtn.setVisibility(hideNow ? View.VISIBLE : View.GONE);
+        if (hideNow != hideModeActive) {
+            hideModeActive = hideNow;
+            if (hideNow) {
+                showBackButtonTemporarily();
+            } else {
+                uiHandler.removeCallbacks(hideBackBtnRunnable);
+                if (backBtn != null) {
+                    backBtn.setVisibility(View.GONE);
+                }
+                backBtnVisible = false;
+            }
         }
         boolean movieNow = (status & 4) != 0;
         if (movieNow != moviePlaying) {
@@ -731,6 +760,10 @@ public final class RfvpGameActivity extends AppCompatActivity
     public boolean onTouch(View v, MotionEvent e) {
         if (handle == 0 || e == null) {
             return false;
+        }
+
+        if (hideModeActive) {
+            showBackButtonTemporarily();
         }
 
         if (scaleDetector != null) {
