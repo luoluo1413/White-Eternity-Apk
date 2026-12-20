@@ -3,8 +3,8 @@
   <h1>星辰恋曲的白色永恒 · Android 移植版</h1>
   <p>White Eternity FHD Re:Eternity · Powered by rfvp (Rust)</p>
   <p>
-    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3">
-      <img src="https://img.shields.io/badge/Release-v1.0.3-ff69b4?style=flat-square" alt="Release v1.0.3" />
+    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4">
+      <img src="https://img.shields.io/badge/Release-v1.0.4-ff69b4?style=flat-square" alt="Release v1.0.4" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android%209.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 9.0+ arm64-v8a" />
     <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20rfvp-orange?style=flat-square" alt="Rust rfvp" />
@@ -69,7 +69,7 @@
 
 ## 安装与使用
 
-1. 前往 [Releases v1.0.3](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.3-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
+1. 前往 [Releases v1.0.4](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.4-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
 2. 已安装旧版的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；首次安装可按以下任一方式载入数据：
    - 从完整包 APK 一键导入：打开后会自动扫描常见下载目录，也可点击「从完整包 APK 一键导入资源」直接选中完整包 `.apk` 或独立 `data.zip` 解压启动（无需安装大包与「所有文件访问」权限）。
    - 手动放置目录：将数据放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`，授权后下次直入游戏。
@@ -78,7 +78,13 @@
 
 ## 更新记录
 
-### [v1.0.3](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3)（vc63 · Latest）
+### [v1.0.4](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.4)（vc64 · Latest）
+
+- **隐藏模式自动隐藏返回键**：进入隐藏模式后左上角 `← 返回` 无操作 3 秒自动隐藏（轻触/拖动/缩放重新呼出并重置计时），方便纯净截图。
+- **界面文案统一优化**：整理引导页 3 步说明、权限引导与更新弹窗文案，明确区分完整包覆盖与首次导入流程，并提示保留游戏本体、存档与 Album。
+- **包含 v1.0.3 全部改进**：原子存档写入、`canRequestPackageInstalls()` 安装权限引导、雪花动效流畅度优化、字体统一与读档淡入修复。
+
+### [v1.0.3](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.3)（vc63）
 
 - **隐藏模式自动隐藏返回键**：进入隐藏模式后左上角 `← 返回` 无操作 3 秒自动隐藏（轻触/拖动/缩放重新呼出并重置计时），方便纯净截图。
 - **原子存档写入**：`std_fs.rs` 写入存档与 `rfvp_global.bin` 改为先写同目录 `.tmp` 并 `sync_all()` 刷盘，成功后 `rename` 原子替换，防止中途杀进程/断电/空间满损坏原存档。
