@@ -62,8 +62,20 @@ public final class NativeRfvp {
     /** Inject a single-finger touch event (coordinates in physical pixels). */
     public static native void touch(long handle, int phase, double xPx, double yPx);
 
+    /** Inject a key event (Windows VK semantics; phase 0 = down, 1 = up). */
+    public static native void key(long handle, int vkCode, int phase);
+
     /** Enable or disable HiDPI text backing without recreating the engine instance. */
     public static native void setTextHidpi(long handle, boolean enabled);
+
+    /** Enable or disable Android system CJK fallback fonts. */
+    public static native void setSystemFont(long handle, boolean enabled);
+
+    /** Append a custom font file at runtime. Returns font id (>= 0) or -1 on failure. */
+    public static native int addFont(long handle, String fontPathUtf8);
+
+    /** Force a user font (from addFont) as primary; pass < 0 to clear override. */
+    public static native void setForcedFont(long handle, int fontId);
 
     /**
      * Mute or unmute playback without tearing the engine down.

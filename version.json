@@ -1,11 +1,11 @@
 {
-    "version_code": 66,
-    "version_name": "v1.0.5",
-    "apk_size_bytes": 53780086,
-    "sha256": "1f1c4fd2eb90457eb5f355f9dc76952626aa8b49dc264d098a3c5e7d8d2f0080",
-    "changelog": "1. 修复 Option 偏好设置重进游戏被重置的问题：安卓切后台与手动存档时自动原子落盘全局偏好。\n2. 优化安卓端文字观感：小幅放大字号并增加字间距，小屏阅读更清晰且不爆对话框。\n3. 含 v1.0.4-beta 全部加固（Range 断点续传、SHA-256 校验、安装权限前置检查与缓存复用、无资源引导弹窗）。",
+    "version_code": 67,
+    "version_name": "v1.0.6",
+    "apk_size_bytes": 30405489,
+    "sha256": "3636ed01b84c5e2e9edd9ef96fd3761057505a6e858aa3a804d7929afa9b35fb",
+    "changelog": "1. 修复部分机型/章节语音静音且点击 VOICE 重播无效的问题（解决 Symphonia OGG 流式 seek 越界，短语音改用静态顺序解码并加流式回退）。\n2. 移除内置 28 MB 微软字体，改用 SIL OFL 1.1 开源字体 BIZUDGothic-Regular.ttf 保底，轻量包体积大幅瘦身约 24 MB，游戏内中文显示效果不变。\n3. 新增独立大存档管理（隔离手动游玩与全 CG 赏析档），清理内置全 CG 档多余的 DATA.048 NEW 红标游标，并加固 PC 存档导入校验。\n4. 启动页全新升级：新增六瓣冰晶飘雪背景与樱花粉「关于与鸣谢」弹窗（支持 68 元档金色置顶区与云端 credits.json 自动热同步）。\n5. 顺手修复引擎 IntToText / TextFontSet(-1) 边界语义并补齐 Android JNI 按键与字体接口。",
     "apk_urls": [
-        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.5/White-Eternity-v1.0.5-updater-no-data.apk",
-        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.5/White-Eternity-v1.0.5-updater-no-data.apk"
+        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.6/White-Eternity-v1.0.6-updater-no-data.apk",
+        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.6/White-Eternity-v1.0.6-updater-no-data.apk"
     ]
 }

@@ -1,5 +1,12 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+}
+
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -9,10 +16,21 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file(System.getenv("STARWHITE_KEYSTORE") ?: "starwhite-release.jks")
-            storePassword = System.getenv("STARWHITE_STOREPASS") ?: "starwhite2026"
-            keyAlias = System.getenv("STARWHITE_KEYALIAS") ?: "starwhite"
-            keyPassword = System.getenv("STARWHITE_KEYPASS") ?: "starwhite2026"
+            val ksPath = System.getenv("STARWHITE_KEYSTORE")
+                ?: keystoreProps.getProperty("storeFile")
+            val ksPass = System.getenv("STARWHITE_STOREPASS")
+                ?: keystoreProps.getProperty("storePassword")
+            val kAlias = System.getenv("STARWHITE_KEYALIAS")
+                ?: keystoreProps.getProperty("keyAlias")
+            val kPass = System.getenv("STARWHITE_KEYPASS")
+                ?: keystoreProps.getProperty("keyPassword")
+
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+            }
+            storePassword = ksPass
+            keyAlias = kAlias
+            keyPassword = kPass
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -23,8 +41,8 @@ android {
         applicationId = "com.luoluo.whiteeternity"
         minSdk = 28
         targetSdk = 35
-        versionCode = 66
-        versionName = "v1.0.5"
+        versionCode = 67
+        versionName = "v1.0.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -63,7 +81,7 @@ android {
             jniLibs.srcDirs("src/main/jniLibs")
             // -PbundleData=true 时把瘦身数据打进 APK（assets/data.zip）
             if ((findProperty("bundleData") as String?)?.toBoolean() == true) {
-                assets.srcDirs("E:/starwhite_port/out/packed")
+                assets.srcDir("E:/starwhite_port/out/packed")
             }
         }
     }

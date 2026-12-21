@@ -251,7 +251,9 @@ impl Variant {
         // Cross-type numeric equality is not implemented there, so we treat it as false.
         let result = match (&*self, other) {
             (Variant::Nil, Variant::Nil) => Variant::True,
-            (Variant::True, Variant::True) => Variant::True,
+            (Variant::True, Variant::True)
+            | (Variant::True, Variant::Int(1))
+            | (Variant::Int(1), Variant::True) => Variant::True,
 
             (Variant::Int(a), Variant::Int(b)) => {
                 if a == b {

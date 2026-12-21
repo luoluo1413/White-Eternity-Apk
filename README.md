@@ -3,8 +3,8 @@
   <h1>星辰恋曲的白色永恒 · Android 移植版</h1>
   <p>White Eternity FHD Re:Eternity · Powered by rfvp (Rust)</p>
   <p>
-    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5">
-      <img src="https://img.shields.io/badge/Release-v1.0.5-ff69b4?style=flat-square" alt="Release v1.0.5" />
+    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.6">
+      <img src="https://img.shields.io/badge/Release-v1.0.6-ff69b4?style=flat-square" alt="Release v1.0.6" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android%209.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 9.0+ arm64-v8a" />
     <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20rfvp-orange?style=flat-square" alt="Rust rfvp" />
@@ -18,16 +18,17 @@
     <a href="#操作速查">操作速查</a> ·
     <a href="#安装与使用">安装与使用</a> ·
     <a href="#更新记录">更新记录</a> ·
-    <a href="#从源码构建">从源码构建</a>
+    <a href="#从源码构建">从源码构建</a> ·
+    <a href="#特别鸣谢">特别鸣谢</a>
   </p>
 </div>
 
 <br />
 
 > [!IMPORTANT]
-> 本项目由个人开发者落落（[@luoluo1413](https://github.com/luoluo1413)）基于 [xmoezzz/rfvp](https://github.com/xmoezzz/rfvp) 移植适配，仅供学习交流，**禁止用于任何商业用途**。
+> 本项目由个人开发者落落基于 rfvp 引擎移植适配，仅供学习交流，**禁止用于任何商业用途**。
 >
-> 仓库与 Release 仅分发引擎源码与**不含任何游戏资源**的轻量更新包 APK（51.3 MB），请自备正版游戏数据后使用。
+> 仓库与 Release 仅分发引擎源码与**不含任何游戏资源**的瘦身轻量更新包 APK（29.0 MB），请自备正版游戏数据后使用。
 
 <br />
 
@@ -51,16 +52,27 @@ https://ifdian.net/a/luoluo1413
       <sub>对话界面实拍 · 统一字体排布、动态雪花与原生系统栏</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot_launcher.jpg" alt="新版启动页六瓣晶雪与粉色关于鸣谢入口" /><br />
+      <sub>新版启动页 · 六瓣冰晶飘雪、多目录识别与粉色关于鸣谢卡片</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot_saves.jpg" alt="独立大存档目录隔离管理界面" /><br />
+      <sub>独立大存档管理 · 手动游玩档与全 CG 赏析档完全隔离互不覆盖</sub>
+    </td>
+  </tr>
 </table>
 
 <br />
 
 ## 核心特性
 
-- 原生系统栏与存档直用：完整保留 FVP 原生右下角按键与存档 / 读档 / 覆写 / EXIT 界面，放大 1.7× 并增强半透明图标清晰度，配合淡粉紫圆角底衬与跨帧悬停状态机稳定触控。
-- 隐藏模式与多设备适配：支持双指缩放、单指拖动平移 CG，仅在隐藏模式下于 16:9 画幅左上角显示 `← 返回`（无操作 3 秒自动隐藏，触摸重新呼出）；渲染、触控与控件定位共用同一套等比画幅变换。
-- OP / ED 音画与双击跳过：支持 WMV 视频与 WMA 伴奏同步播放；播放期间在屏幕任意位置 1.2 秒内轻点两下即可呼出右上角 `跳过 »` 按钮（5 秒自动隐藏）。
-- 稳定与更新体验：内置全屏声明启动页、完整包 APK 一键导入与国内优先应用内更新（Gitee 主源 + GitHub 备源，自动校验 `SHA-256`）；修复 `WIMG+hzc1` 蒙版黑屏与每句点击卡顿，采用原子存档写入、独立包名 `com.luoluo.whiteeternity` 与 `v1 / v2 / v3` 签名。
+- **原生系统栏与独立大存档**：完整保留 FVP 原生右下角按键与存档 / 读档 / 覆写 / EXIT 界面（1.7× 放大 + 淡粉紫圆角底衬）；新增独立大存档管理，隔离手动游玩档与全 CG 赏析档，支持原子落盘与 PC 全局档导入校验。
+- **全语音稳定与开源瘦身**：彻底修复部分机型/章节 OGG 语音静音与 `VOICE` 重播失效（短音频改用静态顺序解码 + 流式回退）；移除 28 MB 专有微软字体、改用 SIL OFL 1.1 开源字体保底，轻量包瘦身约 24 MB，游戏内中文（`snow.ttf`）清晰度不变。
+- **隐藏模式与多设备适配**：支持双指缩放、单指拖动平移 CG，仅在隐藏模式下于 16:9 画幅左上角显示 `← 返回`（无操作 3 秒自动隐藏，触摸重新呼出）；渲染、触控与控件定位共用同一套等比画幅变换。
+- **OP / ED 音画与双击跳过**：支持 WMV 视频与 WMA 伴奏同步播放；播放期间在屏幕任意位置 1.2 秒内轻点两下即可呼出右上角 `跳过 »` 按钮（5 秒自动隐藏）。
+- **暖心启动页与便捷更新**：启动页内置六瓣冰晶飘雪背景与云端热同步「关于与鸣谢」弹窗；支持完整包 APK 一键导入与国内优先应用内更新（Gitee 主源 + GitHub 备源，支持断点续传与 `SHA-256` 双校验）。
 
 <details>
 <summary>查看主要适配源码模块</summary>
@@ -69,12 +81,14 @@ https://ifdian.net/a/luoluo1413
 
 - [`mobile_profile.rs`](crates/rfvp/src/mobile_profile.rs)：系统栏缩放、热区与脚本提示位配置（支持外置 [`game_profile.example.json`](game_profile.example.json)）
 - [`mobile_input.rs`](crates/rfvp/src/mobile_input.rs)：跨帧悬停与拖拽取消状态机、等比坐标反算、隐藏模式与动画状态联动
+- [`kira.rs`](crates/rfvp/src/rfvp_audio/kira.rs)：短语音静态顺序解码与流式播放失败自动回退，解决 OGG `SeekError` 静音问题
 - [`gpu_prim.rs`](crates/rfvp/src/rendering/gpu_prim.rs)：系统栏放大、未悬停图标清晰度增强与淡粉紫圆角底衬
 - [`texture.rs`](crates/rfvp/src/subsystem/resources/texture.rs)：`WIMG + NVSG + hzc1` 转场蒙版解包、128 MB WebP LRU 缓存与 `WMP2` 并行解码
 - [`std_fs.rs`](crates/rfvp/src/host_api/std_fs.rs)：同目录 `.tmp` + `sync_all()` + `rename` 原子存档写入
+- [`SaveProfileManager.java`](platform/android/app/src/main/java/com/rfvp/launcher/SaveProfileManager.java) / [`SaveProfileActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/SaveProfileActivity.java)：独立大存档槽位隔离与切换管理
+- [`SnowfallView.java`](platform/android/app/src/main/java/com/rfvp/launcher/SnowfallView.java)：启动页六瓣冰晶飘雪与柔光散景动效
 - [`RfvpGameActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/RfvpGameActivity.java)：沉浸式宿主、双指缩放、3 秒自动隐藏 `← 返回` 与 OP 双击 `跳过 »`
-- [`SplashActivity.java`](platform/android/app/src/main/java/com/rfvp/launcher/SplashActivity.java)：声明启动页、自动识别直入与内置数据自解压
-- [`UpdateChecker.java`](platform/android/app/src/main/java/com/rfvp/launcher/UpdateChecker.java)：Gitee 主源 + GitHub 备源应用内更新、`SHA-256` 校验与安装权限引导
+- [`UpdateChecker.java`](platform/android/app/src/main/java/com/rfvp/launcher/UpdateChecker.java)：Gitee 主源 + GitHub 备源应用内更新、Range 断点续传、`SHA-256` 校验与 `credits.json` 云端同步
 
 </details>
 
@@ -94,7 +108,7 @@ https://ifdian.net/a/luoluo1413
 
 ## 安装与使用
 
-1. 前往 [Releases v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.5-updater-no-data.apk`（51.3 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
+1. 前往 [Releases v1.0.6](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.6)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.6-updater-no-data.apk`（29.0 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
 2. 已安装旧版的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；首次安装可按以下任一方式载入数据：
    - 从完整包 APK 一键导入：打开后会自动扫描常见下载目录，也可点击「从完整包 APK 一键导入资源」直接选中完整包 `.apk` 或独立 `data.zip` 解压启动（无需安装大包与「所有文件访问」权限）。
    - 手动放置目录：将数据放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`，授权后下次直入游戏。
@@ -103,7 +117,15 @@ https://ifdian.net/a/luoluo1413
 
 ## 更新记录
 
-### [v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5)（vc66 · Latest）
+### v1.0.6（vc67 · Latest）
+
+- **修复部分机型/章节语音静音**：解决 Symphonia OGG Vorbis 流式 `seek(0)` 越界导致的语音播放失败（含点 `VOICE` 重播无声），短音频（`<= 256 KiB`）改用静态顺序解码并加流式失败回退。
+- **轻量包大幅瘦身约 24 MB**：移除内置的 4 个微软字体（28 MB），改用 SIL OFL 1.1 开源字体 `BIZUDGothic-Regular.ttf`（4.45 MB）保底，合规且游戏内中文（`snow.ttf`）显示不变。
+- **独立大存档管理与全 CG 清理**：新增 `SaveProfileManager` 隔离手动游玩档与全 CG 赏析档，清理内置全 CG 档多余的 `DATA.048 NEW` 游标，并加固 PC 存档导入校验。
+- **启动页视觉升级**：新增六瓣冰晶飘雪动效与居中樱花粉「关于与鸣谢」弹窗（支持 68 元档金色置顶区与 `credits.json` 云端热同步）。
+- **引擎与 JNI 补全**：修复 `IntToText` / `TextFontSet(-1)` 边界语义，补齐 Android JNI 的按键与字体接口。
+
+### [v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.6)（vc66）
 
 - **修复 Option 偏好重置**：安卓切后台（`onPause`）与手动存档后自动原子落盘 `rfvp_global.bin`，划掉后台重进游戏不再重置音量、已读跳过、文字速度等 Option 偏好。
 - **安卓文字观感优化**：小幅放大安卓端字号（`1.06×`）并增加 `+2px` 字间距，小屏阅读更清晰舒展且不撑爆对话框。
@@ -164,6 +186,14 @@ cargo ndk -t arm64-v8a -o platform/android/app/src/main/jniLibs build --release 
 Set-Location platform/android
 .\gradlew.bat :app:assembleRelease
 ```
+
+<br />
+
+## 特别鸣谢
+
+感谢支持着哈基落从零做到现在的诸位，你们的善意会狠狠变成我开码的动力喵！
+
+- **爱发电投喂名单**（同步维护于根目录 [`credits.json`](credits.json)）：`★ TAD`、`♥ alche`、`♥ 一位神秘小伙伴`
 
 <br />
 

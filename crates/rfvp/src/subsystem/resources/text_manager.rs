@@ -721,20 +721,17 @@ impl Default for FontEnumerator {
 impl FontEnumerator {
     pub fn new() -> Self {
         // System fontfaces (special negative ids).
-        // These font files are shipped with the project under ./fonts/.
-        // ab_glyph parses the font header lazily and only outlines glyphs on
-        // demand, so this is cheap (~MB of resident bytes vs ~80 MB of
-        // pre-outlined geometry under fontdue).
-        let msgothic_b = include_bytes!("./fonts/MSGOTHIC.TTF") as &[u8];
-        let msmincho_b = include_bytes!("./fonts/MSMINCHO.TTF") as &[u8];
-        let mspgothic_b = include_bytes!("./fonts/MS-PGothic.ttf") as &[u8];
-        let mspmincho_b = include_bytes!("./fonts/MS-PMincho-2.ttf") as &[u8];
+        // Use a single SIL OFL 1.1 open-source CJK font (BIZUDGothic-Regular.ttf, ~4.45 MB)
+        // instead of bundling ~28 MB of proprietary Microsoft TTFs into the binary.
+        // Game-provided custom fonts (e.g. font/snow.ttf) and Android system fallbacks
+        // are still loaded at runtime and take precedence when selected.
+        let fallback_b = include_bytes!("./fonts/BIZUDGothic-Regular.ttf") as &[u8];
 
-        let msgothic = Font::from_static(msgothic_b).expect("MSGOTHIC.TTF must be valid");
+        let msgothic = Font::from_static(fallback_b).expect("BIZUDGothic-Regular.ttf must be valid");
         // Cloning a `Font` is a refcount bump, not a deep copy.
-        let msmincho = Font::from_static(msmincho_b).unwrap_or_else(|_| msgothic.clone());
-        let mspgothic = Font::from_static(mspgothic_b).unwrap_or_else(|_| msgothic.clone());
-        let mspmincho = Font::from_static(mspmincho_b).unwrap_or_else(|_| msgothic.clone());
+        let msmincho = msgothic.clone();
+        let mspgothic = msgothic.clone();
+        let mspmincho = msgothic.clone();
 
         Self {
             default_font: msgothic.clone(),
@@ -4046,7 +4043,7 @@ mod font_enumerator_tests {
         let dir = std::env::temp_dir().join("rfvp_font_force_test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("MSGOTHIC.TTF");
-        std::fs::write(&path, include_bytes!("./fonts/MSGOTHIC.TTF")).unwrap();
+        std::fs::write(&path, include_bytes!("./fonts/BIZUDGothic-Regular.ttf")).unwrap();
 
         let mut fonts = FontEnumerator::new();
         assert_eq!(fonts.get_font_count(), 0);

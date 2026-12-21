@@ -10,7 +10,6 @@ use std::sync::Mutex;
 
 use crate::host_api::AudioByteStream;
 use anyhow::{anyhow, Context, Result};
-#[cfg(target_arch = "wasm32")]
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
 #[cfg(not(target_arch = "wasm32"))]
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
@@ -24,6 +23,13 @@ use crate::host_api::{AudioParams, AudioStreamId};
 use crate::subsystem::resources::vfs::Vfs;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::subsystem::resources::vfs::VfsStream;
+
+/// Sounds at or below this encoded size (voices & SEs) are decoded sequentially via
+/// `StaticSoundData` instead of `StreamingSoundData`. This avoids spawning a streaming
+/// decoder thread per line and completely sidesteps `symphonia-format-ogg` 0.5.5's
+/// `SeekError(OutOfRange)` bug on certain Vorbis streams when Kira seeks to frame 0.
+#[cfg(not(target_arch = "wasm32"))]
+const STATIC_AUDIO_THRESHOLD_BYTES: u64 = 256 * 1024;
 
 /// kira takes volume in decibels; the engine's is linear.
 fn decibels(volume: f32) -> kira::Decibels {
@@ -43,8 +49,43 @@ fn kira_tween(tween: Tween) -> kira::Tween {
 
 #[cfg(not(target_arch = "wasm32"))]
 type Loaded = SoundSource;
+
 #[cfg(not(target_arch = "wasm32"))]
-type Handle = StreamingSoundHandle<FromFileError>;
+enum Handle {
+    Streaming(StreamingSoundHandle<FromFileError>),
+    Static(StaticSoundHandle),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Handle {
+    fn stop(&mut self, tween: kira::Tween) {
+        match self {
+            Handle::Streaming(h) => h.stop(tween),
+            Handle::Static(h) => h.stop(tween),
+        }
+    }
+
+    fn set_volume(&mut self, volume: kira::Decibels, tween: kira::Tween) {
+        match self {
+            Handle::Streaming(h) => h.set_volume(volume, tween),
+            Handle::Static(h) => h.set_volume(volume, tween),
+        }
+    }
+
+    fn set_panning(&mut self, pan: Panning, tween: kira::Tween) {
+        match self {
+            Handle::Streaming(h) => h.set_panning(pan, tween),
+            Handle::Static(h) => h.set_panning(pan, tween),
+        }
+    }
+
+    fn is_advancing(&self) -> bool {
+        match self {
+            Handle::Streaming(h) => h.state().is_advancing(),
+            Handle::Static(h) => h.state().is_advancing(),
+        }
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
 type Loaded = StaticSoundData;
@@ -75,6 +116,7 @@ impl KiraBackend {
                 modulator_capacity: 1,
                 listener_capacity: 1,
             },
+            main_track_builder: ::kira::track::MainTrackBuilder::new().sound_capacity(256),
             ..AudioManagerSettings::default()
         };
         let manager = KiraAudioManager::new(settings).expect("failed to create Kira AudioManager");
@@ -146,8 +188,17 @@ impl AudioBackend for KiraBackend {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn load(&self, id: AudioStreamId, source: &SoundSource, vfs: &Vfs) -> Result<()> {
-        // Decode the header now so a bad file fails here rather than when it is played.
-        streaming_data(source, vfs)?;
+        // Verify the asset exists without running a full Symphonia probe on every `SoundLoad`
+        // (which is especially expensive during fast-forward when voices are immediately skipped).
+        match source {
+            SoundSource::Named(name) => {
+                vfs.open_stream_with_len(name)
+                    .with_context(|| format!("open audio stream from vfs: {name}"))?;
+            }
+            _ => {
+                streaming_data(source, vfs)?;
+            }
+        }
         self.channels().entry(id.0).or_default().loaded = Some(source.clone());
         Ok(())
     }
@@ -177,27 +228,83 @@ impl AudioBackend for KiraBackend {
         fade_in: Tween,
         vfs: &Vfs,
     ) -> Result<()> {
-        let loaded = self
-            .channels()
-            .get(&id.0)
-            .and_then(|channel| channel.loaded.clone())
-            .ok_or_else(|| anyhow!("nothing is loaded on audio stream {}", id.0))?;
+        let loaded = {
+            let mut channels = self.channels();
+            let channel = channels
+                .get_mut(&id.0)
+                .ok_or_else(|| anyhow!("nothing is loaded on audio stream {}", id.0))?;
+            // Stop any active sound on this channel BEFORE starting the replacement so
+            // rapid fast-forward lines free Kira sound slots immediately instead of piling up.
+            if let Some(mut old) = channel.handle.take() {
+                old.stop(kira::Tween::default());
+            }
+            channel
+                .loaded
+                .clone()
+                .ok_or_else(|| anyhow!("nothing is loaded on audio stream {}", id.0))?
+        };
         let pan = Panning::from(params.pan);
 
         #[cfg(not(target_arch = "wasm32"))]
         let handle = {
-            let mut sound = streaming_data(&loaded, vfs)?
-                .panning(pan)
-                .volume(decibels(params.volume))
-                .fade_in_tween(kira_tween(fade_in));
-            if params.repeat {
-                sound = sound.loop_region(Region::default());
+            let play_static = |source: &SoundSource| -> Result<Handle> {
+                let bytes = source.read(vfs)?;
+                let sound = StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
+                    .with_context(|| format!("decode static audio {:?}", source.name()))?;
+                let settings = StaticSoundSettings::new()
+                    .panning(pan)
+                    .volume(decibels(params.volume))
+                    .fade_in_tween(kira_tween(fade_in))
+                    .loop_region(params.repeat.then_some(Region::default()))
+                    .playback_rate(1.0);
+                let h = self
+                    .manager
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .play(sound.with_settings(settings))
+                    .map_err(|err| anyhow!("play static audio stream {}: {err:?}", id.0))?;
+                Ok(Handle::Static(h))
+            };
+
+            let prefer_static = match &loaded {
+                SoundSource::Named(name) => vfs
+                    .open_stream_with_len(name)
+                    .ok()
+                    .and_then(|(_, len)| len)
+                    .is_some_and(|len| len <= STATIC_AUDIO_THRESHOLD_BYTES),
+                SoundSource::Bytes(bytes) => (bytes.len() as u64) <= STATIC_AUDIO_THRESHOLD_BYTES,
+                SoundSource::Stream(_) => false,
+            };
+
+            if prefer_static {
+                play_static(&loaded)?
+            } else {
+                let mut sound = streaming_data(&loaded, vfs)?
+                    .panning(pan)
+                    .volume(decibels(params.volume))
+                    .fade_in_tween(kira_tween(fade_in));
+                if params.repeat {
+                    sound = sound.loop_region(Region::default());
+                }
+                match self
+                    .manager
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .play(sound)
+                {
+                    Ok(h) => Handle::Streaming(h),
+                    Err(err) if !matches!(loaded, SoundSource::Stream(_)) => {
+                        log::warn!(
+                            "streaming play failed on stream {} ({err:?}); falling back to static decode",
+                            id.0
+                        );
+                        play_static(&loaded)?
+                    }
+                    Err(err) => {
+                        return Err(anyhow!("play audio stream {}: {err:?}", id.0));
+                    }
+                }
             }
-            self.manager
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner())
-                .play(sound)
-                .map_err(|err| anyhow!("play audio stream {}: {err:?}", id.0))?
         };
 
         #[cfg(target_arch = "wasm32")]
@@ -245,7 +352,16 @@ impl AudioBackend for KiraBackend {
         self.channels()
             .get(&id.0)
             .and_then(|channel| channel.handle.as_ref())
-            .is_some_and(|handle| handle.state().is_advancing())
+            .is_some_and(|handle| {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    handle.is_advancing()
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    handle.state().is_advancing()
+                }
+            })
     }
 
     fn set_master_volume(&self, volume: f32) {

@@ -59,6 +59,14 @@ final class UpdateChecker {
             "https://raw.githubusercontent.com/luoluo1413/White-Eternity-Apk/main/version.json"
     };
 
+    static String[] creditsUrls() {
+        String[] out = new String[VERSION_URLS.length];
+        for (int i = 0; i < VERSION_URLS.length; i++) {
+            out[i] = VERSION_URLS[i].replace("version.json", "credits.json");
+        }
+        return out;
+    }
+
     private static volatile boolean checkedThisProcess = false;
     private static volatile UpdateInfo pendingUpdateAfterPermission = null;
 

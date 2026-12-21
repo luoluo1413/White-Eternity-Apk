@@ -50,6 +50,8 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
     private static final String DEFAULT_NLS = "gbk";
     /** When true (default) the app boots straight into the last game. */
     private static final String AUTO_LAUNCH_KEY = "auto_launch_last";
+    static final String EXTRA_SKIP_AUTO_LAUNCH = "skip_auto_launch";
+    static final String EXTRA_OPEN_SAVE_MANAGER = "open_save_manager";
 
     /** Well known locations scanned on first launch (no folder picker needed). */
     private static final String[] AUTO_IMPORT_DIRS = new String[] {
@@ -63,6 +65,17 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
             "https://www.touchgal.pro/80c0f752/resource/96786";
     private static final String RESOURCE_GUIDE_URL_2 =
             "https://www.zfsya.moe/92392.html";
+    private static final String AFDIAN_URL =
+            "https://ifdian.net/a/luoluo1413";
+    private static final String CREDITS_CACHE_KEY = "credits_json_cache";
+    private static final String DEFAULT_CREDITS_MESSAGE =
+            "感谢支持着哈基落从零做到现在的诸位，\n你们的善意会狠狠变成我开码的动力喵！";
+    /** 离线兜底爱发电鸣谢名单（联网后会自动拉取仓库根目录的 credits.json 实时更新） */
+    private static final String[] AFDIAN_SUPPORTERS = new String[] {
+            "★ TAD",
+            "♥ alche",
+            "♥ 一位神秘小伙伴"
+    };
 
     private GameLibrary library;
     private GameAdapter adapter;
@@ -75,6 +88,16 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
     private final ActivityResultLauncher<String[]> openBundledApkLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onBundledApkPicked);
 
+    private final ActivityResultLauncher<String[]> openSaveFileLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onSaveFilePicked);
+
+    private final ActivityResultLauncher<String> exportSaveZipLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"), this::onSaveExportUriCreated);
+
+    @Nullable
+    private File pendingSaveTargetRoot = null;
+
+    private boolean skipAutoLaunchSession = false;
     private boolean bundledApkPrompted = false;
 
     private final ActivityResultLauncher<String[]> legacyStoragePermissionLauncher =
@@ -104,20 +127,36 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        skipAutoLaunchSession = getIntent().getBooleanExtra(EXTRA_SKIP_AUTO_LAUNCH, false);
+        boolean openSaveManager = getIntent().getBooleanExtra(EXTRA_OPEN_SAVE_MANAGER, false);
+
         // A game is still running behind us: a standard launch would put the library on top of it.
         // Get out of the way so the session comes back to the front.
-        if (RfvpGameActivity.liveSession() != null) {
+        if (!skipAutoLaunchSession && RfvpGameActivity.liveSession() != null) {
             finish();
             return;
         }
 
+        getWindow().setStatusBarColor(0xFFFFFCFD);
+        getWindow().setNavigationBarColor(0xFFFFFCFD);
         setContentView(R.layout.activity_launcher);
+
+        TextView versionView = findViewById(R.id.tv_version);
+        if (versionView != null) {
+            String ver = "";
+            try {
+                ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Throwable ignored) {
+            }
+            versionView.setText(ver != null && !ver.isEmpty() ? ("RFVP 系统页 · " + ver) : "RFVP 系统页");
+        }
 
         library = new GameLibrary(this);
 
         RecyclerView rv = findViewById(R.id.game_grid);
-        rv.setLayoutManager(new GridLayoutManager(this, 3));
+        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
         adapter = new GameAdapter(this);
+        adapter.setHasBundledFullCg(SaveManagerHelper.hasBundledFullCg(this));
         rv.setAdapter(adapter);
         grid = rv;
         onboarding = findViewById(R.id.onboarding);
@@ -127,6 +166,11 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
 
         Button checkUpdateBtn = findViewById(R.id.btn_check_update);
         checkUpdateBtn.setOnClickListener(v -> UpdateChecker.checkManually(this));
+
+        View aboutCreditsBtn = findViewById(R.id.btn_about_credits);
+        if (aboutCreditsBtn != null) {
+            aboutCreditsBtn.setOnClickListener(v -> showAboutCreditsDialog());
+        }
 
         Button onboardImport = findViewById(R.id.btn_onboard_import);
         onboardImport.setOnClickListener(v -> startImportFlow());
@@ -157,6 +201,13 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
         );
 
 
+        File embeddedDir = new File(getExternalFilesDir(null), "StarWhite");
+        if (EmbeddedData.isInstalled(embeddedDir) && !library.hasRootPath(embeddedDir.getAbsolutePath())) {
+            try {
+                library.addAutoImportedGame(embeddedDir, DEFAULT_NLS);
+            } catch (Throwable ignored) {
+            }
+        }
         refresh();
         if (!maybeExtractEmbeddedData()) {
             autoImportKnownFolders();
@@ -164,7 +215,19 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
                 maybePromptBundledApk();
             }
         }
-        maybeAutoLaunchLastGame();
+        if (!skipAutoLaunchSession) {
+            maybeAutoLaunchLastGame();
+        } else if (openSaveManager) {
+            grid.post(() -> openSaveProfilesForRoot(resolveSaveTargetRoot(null)));
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (library != null && adapter != null) {
+            refresh();
+        }
     }
 
     private void maybePromptBundledApk() {
@@ -197,6 +260,260 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
                         .show();
             });
         }, "scan-bundled-apk").start();
+    }
+
+    private void showAboutCreditsDialog() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        View view = getLayoutInflater().inflate(R.layout.dialog_about_credits, null);
+        TextView verTv = view.findViewById(R.id.tv_credits_version);
+        if (verTv != null) {
+            String ver = "";
+            try {
+                ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Throwable ignored) {
+            }
+            if (ver != null && !ver.isEmpty()) {
+                verTv.setText(ver);
+            }
+        }
+
+        final TextView msgTv = view.findViewById(R.id.tv_credits_message);
+        final View pinnedSection = view.findViewById(R.id.credits_pinned_section);
+        final android.widget.LinearLayout pinnedContainer = view.findViewById(R.id.credits_pinned_container);
+        final android.widget.LinearLayout container = view.findViewById(R.id.credits_supporters_container);
+        final android.widget.ScrollView supportersScroll = view.findViewById(R.id.credits_supporters_scroll);
+
+        final float density = getResources().getDisplayMetrics().density;
+        final int maxWidth = (int) (520 * density);
+        final int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        final int targetWidth = Math.min(maxWidth, (int) (screenWidth * 0.90f));
+        final int contentWidthPx = Math.max((int) (260 * density), targetWidth - (int) (52 * density));
+
+        // 1. 先立即用本地缓存或内置兜底名单渲染（零等待、完全离线可用）
+        String cachedJson = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE).getString(CREDITS_CACHE_KEY, null);
+        applyCreditsToView(cachedJson, msgTv, pinnedSection, pinnedContainer, container, supportersScroll, contentWidthPx);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        View afdianBtn = view.findViewById(R.id.btn_credits_afdian);
+        if (afdianBtn != null) {
+            afdianBtn.setOnClickListener(v -> openExternalUrl(AFDIAN_URL));
+        }
+        View closeBtn = view.findViewById(R.id.btn_credits_close);
+        if (closeBtn != null) {
+            closeBtn.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(
+                    targetWidth,
+                    android.view.WindowManager.LayoutParams.WRAP_CONTENT
+            );
+        }
+
+        // 2. 后台静默拉取最新 credits.json（Gitee 优先 -> GitHub 兜底），有新人/置顶自动刷新并缓存
+        new Thread(() -> {
+            String remoteJson = fetchRemoteCreditsJson();
+            if (remoteJson == null || remoteJson.isEmpty()) {
+                return;
+            }
+            getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(CREDITS_CACHE_KEY, remoteJson)
+                    .apply();
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && dialog.isShowing()) {
+                    applyCreditsToView(remoteJson, msgTv, pinnedSection, pinnedContainer, container, supportersScroll, contentWidthPx);
+                }
+            });
+        }, "fetch-credits").start();
+    }
+
+    private void applyCreditsToView(
+            @Nullable String jsonStr,
+            @Nullable TextView msgTv,
+            @Nullable View pinnedSection,
+            @Nullable android.widget.LinearLayout pinnedContainer,
+            @Nullable android.widget.LinearLayout container,
+            @Nullable android.widget.ScrollView supportersScroll,
+            int maxRowWidthPx
+    ) {
+        String message = DEFAULT_CREDITS_MESSAGE;
+        java.util.List<String> pinned = new java.util.ArrayList<>();
+        java.util.List<String> supporters = new java.util.ArrayList<>();
+        if (jsonStr != null && !jsonStr.isEmpty()) {
+            try {
+                org.json.JSONObject obj = new org.json.JSONObject(jsonStr);
+                String m = obj.optString("message", "").trim();
+                if (!m.isEmpty()) {
+                    message = m;
+                }
+                org.json.JSONArray pArr = obj.optJSONArray("pinned");
+                if (pArr != null) {
+                    for (int i = 0; i < pArr.length(); i++) {
+                        String name = pArr.optString(i, "").trim();
+                        if (!name.isEmpty()) {
+                            pinned.add(name);
+                        }
+                    }
+                }
+                org.json.JSONArray arr = obj.optJSONArray("supporters");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        String name = arr.optString(i, "").trim();
+                        if (!name.isEmpty()) {
+                            supporters.add(name);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (supporters.isEmpty() && pinned.isEmpty()) {
+            for (String s : AFDIAN_SUPPORTERS) {
+                supporters.add(s);
+            }
+        }
+
+        if (msgTv != null) {
+            msgTv.setText(message);
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        if (pinnedSection != null && pinnedContainer != null) {
+            if (pinned.isEmpty()) {
+                pinnedSection.setVisibility(View.GONE);
+            } else {
+                pinnedSection.setVisibility(View.VISIBLE);
+                populateChipRows(pinnedContainer, pinned, maxRowWidthPx, true);
+            }
+        }
+
+        if (container != null) {
+            int rowCount = populateChipRows(container, supporters, maxRowWidthPx, false);
+            if (supportersScroll != null) {
+                android.view.ViewGroup.LayoutParams slp = supportersScroll.getLayoutParams();
+                int maxRows = pinned.isEmpty() ? 3 : 2;
+                slp.height = (rowCount > maxRows)
+                        ? (int) ((maxRows == 3 ? 112 : 76) * density)
+                        : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                supportersScroll.setLayoutParams(slp);
+            }
+        }
+    }
+
+    private int populateChipRows(
+            android.widget.LinearLayout container,
+            java.util.List<String> labels,
+            int maxRowWidthPx,
+            boolean goldStyle
+    ) {
+        container.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int hPad = (int) ((goldStyle ? 15 : 13) * density);
+        int vPad = (int) ((goldStyle ? 7 : 6) * density);
+        int gap = (int) (8 * density);
+
+        android.widget.LinearLayout currentRow = null;
+        int currentRowWidth = 0;
+        int rowCount = 0;
+        for (String label : labels) {
+            TextView chip = new TextView(this);
+            chip.setText(label);
+            chip.setTextColor(goldStyle ? 0xFF92400E : 0xFF9D174D);
+            chip.setTextSize(goldStyle ? 13.5f : 12.5f);
+            chip.setTypeface(chip.getTypeface(), android.graphics.Typeface.BOLD);
+            chip.setBackgroundResource(goldStyle ? R.drawable.bg_credit_chip_gold : R.drawable.bg_credit_chip);
+            chip.setPadding(hPad, vPad, hPad, vPad);
+            chip.measure(
+                    View.MeasureSpec.makeMeasureSpec(maxRowWidthPx, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            );
+            int chipW = chip.getMeasuredWidth();
+
+            if (currentRow == null || (currentRowWidth > 0 && currentRowWidth + gap + chipW > maxRowWidthPx)) {
+                currentRow = new android.widget.LinearLayout(this);
+                currentRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                android.widget.LinearLayout.LayoutParams rlp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                if (rowCount > 0) {
+                    rlp.topMargin = gap;
+                }
+                currentRow.setLayoutParams(rlp);
+                container.addView(currentRow);
+                currentRowWidth = 0;
+                rowCount++;
+            }
+
+            android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            if (currentRowWidth > 0) {
+                clp.leftMargin = gap;
+                currentRowWidth += gap;
+            }
+            chip.setLayoutParams(clp);
+            currentRow.addView(chip);
+            currentRowWidth += chipW;
+        }
+        return rowCount;
+    }
+
+    @Nullable
+    private static String fetchRemoteCreditsJson() {
+        for (String urlStr : UpdateChecker.creditsUrls()) {
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL url = new java.net.URL(urlStr);
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(3500);
+                conn.setReadTimeout(3500);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "WhiteEternity-Android-Credits/1.0");
+                if (conn.getResponseCode() != 200) {
+                    continue;
+                }
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+                    byte[] buf = new byte[2048];
+                    int n;
+                    int total = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > 64 * 1024) {
+                            break;
+                        }
+                        bos.write(buf, 0, n);
+                    }
+                    String text = bos.toString("UTF-8").trim();
+                    if (text.startsWith("{")) {
+                        // 校验合法 JSON 且含 supporters 数组
+                        org.json.JSONObject obj = new org.json.JSONObject(text);
+                        if (obj.optJSONArray("supporters") != null) {
+                            return text;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+        return null;
     }
 
     private void showResourceGuideDialog() {
@@ -519,7 +836,7 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
      * so tapping the icon goes straight into the game.
      */
     private void maybeAutoLaunchSingleGame() {
-        if (RfvpGameActivity.liveSession() != null) {
+        if (skipAutoLaunchSession || RfvpGameActivity.liveSession() != null) {
             return;
         }
         android.content.SharedPreferences sp = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE);
@@ -548,14 +865,26 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
     }
 
     private void refresh() {
-        List<GameEntry> entries = library.load();
-        // The engine prefers *.bch over *.hcb, so make sure a translated
-        // *.chb always has its *.bch alias whenever the list is refreshed.
-        for (GameEntry entry : entries) {
-            if (entry != null && entry.rootPath != null) {
-                GameLibrary.ensurePatchAlias(new java.io.File(entry.rootPath));
+        List<GameEntry> rawEntries = library.load();
+        String activeRoot = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                .getString(LAST_ROOT_KEY, null);
+        java.util.LinkedHashMap<String, GameEntry> dedup = new java.util.LinkedHashMap<>();
+        for (GameEntry entry : rawEntries) {
+            if (entry == null || entry.rootPath == null) continue;
+            File dir = new File(entry.rootPath);
+            GameLibrary.ensurePatchAlias(dir);
+            String key;
+            try {
+                key = dir.getCanonicalPath();
+            } catch (Throwable ignored) {
+                key = dir.getAbsolutePath();
+            }
+            if (!dedup.containsKey(key) || (activeRoot != null && activeRoot.equals(entry.rootPath))) {
+                dedup.put(key, entry);
             }
         }
+        List<GameEntry> entries = new java.util.ArrayList<>(dedup.values());
+        adapter.setActiveRootPath(activeRoot);
         adapter.setItems(entries);
         // No game yet: show the first-run guide instead of an empty grid.
         if (grid != null && onboarding != null) {
@@ -743,5 +1072,150 @@ public final class LauncherActivity extends AppCompatActivity implements GameAda
                 })
                 .setNegativeButton(R.string.allfiles_cancel, null)
                 .show();
+    }
+
+    @Override
+    public void onGameOpenProfiles(GameEntry e) {
+        if (e == null || e.rootPath == null) return;
+        Intent it = new Intent(this, SaveProfileActivity.class);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_ROOT, e.rootPath);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_TITLE, e.title);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_NLS, e.nls);
+        startActivity(it);
+    }
+
+    private void openSaveProfilesForRoot(@Nullable File target) {
+        if (target == null || !target.isDirectory()) {
+            Toast.makeText(this, R.string.save_mgr_no_game, Toast.LENGTH_LONG).show();
+            return;
+        }
+        String targetPath = target.getAbsolutePath();
+        String title = getString(R.string.app_name);
+        String nls = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                .getString(LAST_NLS_KEY, DEFAULT_NLS);
+        List<GameEntry> entries = library.load();
+        for (GameEntry e : entries) {
+            if (e != null && targetPath.equals(e.rootPath)) {
+                title = e.title;
+                nls = e.nls;
+                break;
+            }
+        }
+        Intent it = new Intent(this, SaveProfileActivity.class);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_ROOT, targetPath);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_TITLE, title);
+        it.putExtra(SaveProfileActivity.EXTRA_GAME_NLS, nls);
+        startActivity(it);
+    }
+
+    @Override
+    public void onGameUnlockFullCg(GameEntry e) {
+        if (e == null || e.rootPath == null) return;
+        try {
+            SaveProfileManager.ProfileInfo info = SaveProfileManager.ensureAndSwitchFullCgProfile(
+                    this, new File(e.rootPath), false);
+            Toast.makeText(this, "已切换到独立「" + info.name + "」，手动存档已自动隔离", Toast.LENGTH_SHORT).show();
+            refresh();
+            onGameOpenProfiles(e);
+        } catch (Throwable t) {
+            Toast.makeText(this, getString(R.string.save_mgr_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onGameImportSave(GameEntry e) {
+        if (e == null || e.rootPath == null) return;
+        pendingSaveTargetRoot = new File(e.rootPath);
+        openSaveFileLauncher.launch(new String[] { "*/*" });
+    }
+
+    @Override
+    public void onGameExportSave(GameEntry e) {
+        if (e == null || e.rootPath == null) return;
+        pendingSaveTargetRoot = new File(e.rootPath);
+        exportSaveZipLauncher.launch("rfvp_saves_backup.zip");
+    }
+
+    @Nullable
+    private File resolveSaveTargetRoot(@Nullable File explicitRoot) {
+        if (explicitRoot != null && explicitRoot.isDirectory()) {
+            return explicitRoot;
+        }
+        String lastRoot = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
+                .getString(LAST_ROOT_KEY, null);
+        if (lastRoot != null && !lastRoot.isEmpty()) {
+            File dir = new File(lastRoot);
+            if (dir.isDirectory()) {
+                return dir;
+            }
+        }
+        List<GameEntry> entries = library.load();
+        for (GameEntry e : entries) {
+            if (e != null && e.rootPath != null) {
+                File dir = new File(e.rootPath);
+                if (dir.isDirectory()) {
+                    return dir;
+                }
+            }
+        }
+        File embedded = new File(getExternalFilesDir(null), "StarWhite");
+        if (embedded.isDirectory()) {
+            return embedded;
+        }
+        return null;
+    }
+
+    private void confirmInstallBundledFullCg(File gameRoot) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.save_mgr_fullcg_confirm_title)
+                .setMessage(R.string.save_mgr_fullcg_confirm_msg)
+                .setPositiveButton(R.string.save_mgr_fullcg_ok, (d, w) -> {
+                    try {
+                        SaveManagerHelper.installBundledFullCg(this, gameRoot);
+                        Toast.makeText(this, R.string.save_mgr_fullcg_done, Toast.LENGTH_LONG).show();
+                        refresh();
+                    } catch (Throwable t) {
+                        Toast.makeText(this, getString(R.string.save_mgr_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.allfiles_cancel, null)
+                .show();
+    }
+
+    private void onSaveFilePicked(@Nullable Uri uri) {
+        if (uri == null) return;
+        final File gameRoot = resolveSaveTargetRoot(pendingSaveTargetRoot);
+        if (gameRoot == null) {
+            Toast.makeText(this, R.string.save_mgr_no_game, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                SaveManagerHelper.ImportResult res = SaveManagerHelper.importFromUri(this, uri, gameRoot);
+                runOnUiThread(() -> {
+                    Toast.makeText(this, res.buildSummary(), Toast.LENGTH_LONG).show();
+                    refresh();
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(this, getString(R.string.save_mgr_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show());
+            }
+        }, "save-import").start();
+    }
+
+    private void onSaveExportUriCreated(@Nullable Uri uri) {
+        if (uri == null) return;
+        final File gameRoot = resolveSaveTargetRoot(pendingSaveTargetRoot);
+        if (gameRoot == null) {
+            Toast.makeText(this, R.string.save_mgr_no_game, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                int count = SaveManagerHelper.exportSavesToUri(this, uri, gameRoot);
+                runOnUiThread(() -> Toast.makeText(this, getString(R.string.save_mgr_export_done, count), Toast.LENGTH_LONG).show());
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(this, getString(R.string.save_mgr_failed, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show());
+            }
+        }, "save-export").start();
     }
 }

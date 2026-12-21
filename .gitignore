@@ -48,3 +48,6 @@ build/
 *.keystore
 local.properties
 platform/android/app/src/main/jniLibs/
+
+# Signing secrets
+keystore.properties

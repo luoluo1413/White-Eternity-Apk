@@ -190,10 +190,11 @@ public final class RfvpGameActivity extends AppCompatActivity
             return;
         }
         Button btn = new Button(this);
-        btn.setText("← 返回");
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        btn.setText("‹ 返回剧情");
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         btn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        btn.setTextColor(0xFFFFFFFF);
+        btn.setLetterSpacing(0.03f);
+        btn.setTextColor(0xFFF8FAFC);
         btn.setAllCaps(false);
         btn.setMinWidth(0);
         btn.setMinimumWidth(0);
@@ -203,10 +204,12 @@ public final class RfvpGameActivity extends AppCompatActivity
         btn.setElevation(dp(6));
         btn.setVisibility(View.GONE);
 
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xD91E293B);
-        bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(2), 0xE6FFFFFF);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { 0xD90F172A, 0xD91E3A8A }
+        );
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(Math.max(2, dp(1)), 0xB393C5FD);
         btn.setBackground(bg);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -231,7 +234,9 @@ public final class RfvpGameActivity extends AppCompatActivity
             return;
         }
         if (!backBtnVisible) {
+            backBtn.setAlpha(0f);
             backBtn.setVisibility(View.VISIBLE);
+            backBtn.animate().alpha(1f).setDuration(160L).start();
             backBtnVisible = true;
         }
         uiHandler.removeCallbacks(hideBackBtnRunnable);
@@ -245,10 +250,11 @@ public final class RfvpGameActivity extends AppCompatActivity
             return;
         }
         Button btn = new Button(this);
-        btn.setText("跳过 »");
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        btn.setText("跳过动画 »");
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         btn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        btn.setTextColor(0xFFFFFFFF);
+        btn.setLetterSpacing(0.03f);
+        btn.setTextColor(0xFFF8FAFC);
         btn.setAllCaps(false);
         btn.setMinWidth(0);
         btn.setMinimumWidth(0);
@@ -258,10 +264,12 @@ public final class RfvpGameActivity extends AppCompatActivity
         btn.setElevation(dp(6));
         btn.setVisibility(View.GONE);
 
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xD91E293B);
-        bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(2), 0xE6FFFFFF);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { 0xD90F172A, 0xD91E3A8A }
+        );
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(Math.max(2, dp(1)), 0xB393C5FD);
         btn.setBackground(bg);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -415,7 +423,7 @@ public final class RfvpGameActivity extends AppCompatActivity
         toggle.setOnClickListener(v -> show.run());
         scrim.setOnClickListener(v -> hide.run());
 
-        String[] labels = new String[]{"存档", "读档", "快存", "快读", "自动", "跳过", "语音", "锁定", "关闭", "退出"};
+        String[] labels = new String[]{"存档", "读档", "快存", "快读", "自动", "跳过", "语音", "锁定", "系统页", "存档管理", "关闭", "退出"};
         LinearLayout row = null;
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
@@ -440,10 +448,18 @@ public final class RfvpGameActivity extends AppCompatActivity
             b.setOnClickListener(v -> {
                 long h = handle;
                 if (index == 8) {
-                    hide.run();
+                    openLauncherAndFinish(false);
                     return;
                 }
                 if (index == 9) {
+                    openLauncherAndFinish(true);
+                    return;
+                }
+                if (index == 10) {
+                    hide.run();
+                    return;
+                }
+                if (index == 11) {
                     finish();
                     return;
                 }
@@ -484,6 +500,37 @@ public final class RfvpGameActivity extends AppCompatActivity
             });
             row.addView(b);
         }
+    }
+
+    /** Cleanly stop the Rust engine first (preventing onPause overwrite), then open LauncherActivity. */
+    private void openLauncherAndFinish(boolean openSaveManager) {
+        stopFrameLoop();
+        if (handle != 0) {
+            NativeRfvp.setSuspended(handle, true);
+        }
+        INSTANCE = null;
+        destroyEngine();
+        android.content.Intent it = new android.content.Intent(this, LauncherActivity.class);
+        it.putExtra(LauncherActivity.EXTRA_SKIP_AUTO_LAUNCH, true);
+        it.putExtra(LauncherActivity.EXTRA_OPEN_SAVE_MANAGER, openSaveManager);
+        startActivity(it);
+        finish();
+    }
+
+    private long lastThreeFingerMenuMs = 0L;
+
+    private void showQuickSystemDialog() {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("系统菜单")
+                .setItems(new String[]{"存档管理（全 CG / 导入导出）", "返回系统页"}, (d, which) -> {
+                    if (which == 0) {
+                        openLauncherAndFinish(true);
+                    } else if (which == 1) {
+                        openLauncherAndFinish(false);
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     /** Virtual (1920x1080 game space) -> screen pixels, using the same letterbox the engine does. */
@@ -761,6 +808,14 @@ public final class RfvpGameActivity extends AppCompatActivity
     public boolean onTouch(View v, MotionEvent e) {
         if (handle == 0 || e == null) {
             return false;
+        }
+        if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 3) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastThreeFingerMenuMs > 600L) {
+                lastThreeFingerMenuMs = now;
+                showQuickSystemDialog();
+            }
+            return true;
         }
 
         if (hideModeActive) {

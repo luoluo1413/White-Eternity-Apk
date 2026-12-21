@@ -85,16 +85,15 @@ pub fn int_to_text(_game_data: &mut GameData, value: &Variant, width: &Variant) 
         return Ok(Variant::Nil);
     };
 
-    let width = if let Variant::Int(width) = width {
-        *width
-    } else {
-        log::error!("int_to_text: Invalid width type");
-        return Ok(Variant::Nil);
+    // Match original engine (0x413c50): Int width in 1..=10 uses %0Nd;
+    // nil, out-of-range, negative, or non-Int falls back to plain %d.
+    let formatted = match width {
+        Variant::Int(w) if (1..=10).contains(w) => {
+            format!("{:0width$}", value, width = *w as usize)
+        }
+        _ => value.to_string(),
     };
-
-    // pad with zeros to the left
-    let value = format!("{:0width$}", value, width = width as usize);
-    Ok(Variant::String(value))
+    Ok(Variant::String(formatted))
 }
 
 pub fn rand(_game_data: &mut GameData) -> Result<Variant> {

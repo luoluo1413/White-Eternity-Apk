@@ -35,6 +35,11 @@ pub fn audio_load(game_data: &mut GameData, channel: &Variant, path: &Variant) -
             let path = path.clone();
             let (vfs, bgm_player) = (&game_data.vfs, &mut game_data.bgm_player);
             if let Err(e) = bgm_player.load_named(channel, path.clone(), vfs) {
+                #[cfg(target_os = "android")]
+                crate::mobile_input::android_log_perf(&format!(
+                    "AUDIO_LOAD ERR ch={} path={:?} err={e:#}",
+                    channel, path
+                ));
                 log::error!("audio_load: {:?}", e);
             }
             return Ok(Variant::Nil);
@@ -74,6 +79,11 @@ pub fn audio_play(
 
     let (vfs, bgm_player) = (&game_data.vfs, &mut game_data.bgm_player);
     if let Err(e) = bgm_player.play(channel, looped, 1.0 as f32, 0.5, Tween::default(), vfs) {
+        #[cfg(target_os = "android")]
+        crate::mobile_input::android_log_perf(&format!(
+            "AUDIO_PLAY ERR ch={} loop={} err={e:#}",
+            channel, looped
+        ));
         log::error!("audio_play: {:?}", e);
     }
 

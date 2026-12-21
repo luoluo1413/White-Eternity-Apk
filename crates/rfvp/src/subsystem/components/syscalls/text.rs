@@ -290,12 +290,19 @@ pub fn text_font_name(game_data: &GameData, id: &Variant) -> Result<Variant> {
 }
 
 pub fn text_font_set(game_data: &mut GameData, id: &Variant) -> Result<Variant> {
-    let id = match id {
+    let raw_id = match id {
         Variant::Int(id) => *id,
         _ => {
             log::error!("text_set_font: invalid id type");
             return Ok(Variant::Nil);
         }
+    };
+
+    // Match original engine (0x418a70): -1 (FONTFACE_CURRENT) maps to -2 (MS Gothic).
+    let id = if raw_id == crate::subsystem::resources::text_manager::FONTFACE_CURRENT {
+        crate::subsystem::resources::text_manager::FONTFACE_MS_GOTHIC
+    } else {
+        raw_id
     };
 
     if game_data.fontface_manager.is_valid_fontface_id(id) {

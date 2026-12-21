@@ -59,4 +59,20 @@
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_install_error">无法拉起系统安装器：%1$s</string>
     <string name="update_cancelled">已取消下载</string>
+
+    <string name="btn_save_manager">存档管理</string>
+    <string name="save_mgr_title">存档管理</string>
+    <string name="save_mgr_no_game">未检测到已导入的游戏目录，请先导入游戏数据。</string>
+    <string name="save_mgr_unlock_fullcg">一键解锁全 CG / 回想 / 音乐</string>
+    <string name="save_mgr_import">从本地导入存档（rfvp_global.bin / .zip）</string>
+    <string name="save_mgr_export">导出当前存档备份（.zip）</string>
+    <string name="save_mgr_restore_bak">恢复上次自动备份</string>
+    <string name="save_mgr_fullcg_confirm_title">确认解锁全 CG？</string>
+    <string name="save_mgr_fullcg_confirm_msg">将写入内置全 CG 全局存档，不会影响你已保存的进度槽，原有全局存档会自动备份为 rfvp_global.bin.bak。</string>
+    <string name="save_mgr_fullcg_ok">立即解锁</string>
+    <string name="save_mgr_fullcg_done">全 CG 存档已导入，进入游戏即可查看鉴赏！</string>
+    <string name="save_mgr_import_done">已成功导入 %1$d 个存档文件</string>
+    <string name="save_mgr_export_done">已导出 %1$d 个存档文件</string>
+    <string name="save_mgr_restore_done">已恢复上次备份的全局存档</string>
+    <string name="save_mgr_failed">操作失败：%1$s</string>
 </resources>

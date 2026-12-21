@@ -19,7 +19,11 @@ using step_fn_t = int32_t (*)(void* handle, uint32_t dt_ms);
 using resize_fn_t = void (*)(void* handle, uint32_t w_px, uint32_t h_px);
 using set_surface_fn_t = void (*)(void* handle, void* native_window_ptr, uint32_t w_px, uint32_t h_px);
 using touch_fn_t = void (*)(void* handle, int32_t phase, double x_px, double y_px);
+using key_fn_t = void (*)(void* handle, int32_t vk_code, int32_t phase);
 using set_text_hidpi_fn_t = void (*)(void* handle, int32_t enabled);
+using set_system_font_fn_t = void (*)(void* handle, int32_t enabled);
+using add_font_fn_t = int32_t (*)(void* handle, const char* font_path_utf8);
+using set_forced_font_fn_t = void (*)(void* handle, int32_t font_id);
 using set_suspended_fn_t = void (*)(void* handle, int32_t suspended);
 using dump_prims_fn_t = void (*)(void* handle);
 using legacy_save_load_fn_t = void (*)(void* handle, int32_t mode);
@@ -34,7 +38,11 @@ struct Api {
     resize_fn_t resize = nullptr;
     set_surface_fn_t set_surface = nullptr;
     touch_fn_t touch = nullptr;
+    key_fn_t key = nullptr;
     set_text_hidpi_fn_t set_text_hidpi = nullptr;
+    set_system_font_fn_t set_system_font = nullptr;
+    add_font_fn_t add_font = nullptr;
+    set_forced_font_fn_t set_forced_font = nullptr;
     set_suspended_fn_t set_suspended = nullptr;
     dump_prims_fn_t dump_prims = nullptr;
     legacy_save_load_fn_t legacy_save_load = nullptr;
@@ -75,7 +83,11 @@ const char* lib_path = "librfvp.so";
         g_api.resize = reinterpret_cast<resize_fn_t>(load("rfvp_android_resize"));
         g_api.set_surface = reinterpret_cast<set_surface_fn_t>(load("rfvp_android_set_surface"));
         g_api.touch = reinterpret_cast<touch_fn_t>(load("rfvp_android_touch"));
+        g_api.key = reinterpret_cast<key_fn_t>(load("rfvp_android_key"));
         g_api.set_text_hidpi = reinterpret_cast<set_text_hidpi_fn_t>(load("rfvp_android_set_text_hidpi"));
+        g_api.set_system_font = reinterpret_cast<set_system_font_fn_t>(load("rfvp_android_set_system_font"));
+        g_api.add_font = reinterpret_cast<add_font_fn_t>(load("rfvp_android_add_font"));
+        g_api.set_forced_font = reinterpret_cast<set_forced_font_fn_t>(load("rfvp_android_set_forced_font"));
         g_api.set_suspended = reinterpret_cast<set_suspended_fn_t>(load("rfvp_android_set_suspended"));
         g_api.dump_prims = reinterpret_cast<dump_prims_fn_t>(load("rfvp_android_dump_prims"));
         g_api.legacy_save_load = reinterpret_cast<legacy_save_load_fn_t>(load("rfvp_android_legacy_save_load"));
@@ -272,12 +284,51 @@ Java_com_rfvp_launcher_NativeRfvp_touch(JNIEnv*, jclass, jlong handle, jint phas
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_rfvp_launcher_NativeRfvp_key(JNIEnv*, jclass, jlong handle, jint vk_code, jint phase) {
+    load_api_or_log();
+    if (!g_api.key || handle == 0) {
+        return;
+    }
+    g_api.key(reinterpret_cast<void*>(handle), static_cast<int32_t>(vk_code), static_cast<int32_t>(phase));
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_rfvp_launcher_NativeRfvp_setTextHidpi(JNIEnv*, jclass, jlong handle, jboolean enabled) {
     load_api_or_log();
     if (!g_api.set_text_hidpi || handle == 0) {
         return;
     }
     g_api.set_text_hidpi(reinterpret_cast<void*>(handle), enabled == JNI_TRUE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rfvp_launcher_NativeRfvp_setSystemFont(JNIEnv*, jclass, jlong handle, jboolean enabled) {
+    load_api_or_log();
+    if (!g_api.set_system_font || handle == 0) {
+        return;
+    }
+    g_api.set_system_font(reinterpret_cast<void*>(handle), enabled == JNI_TRUE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_rfvp_launcher_NativeRfvp_addFont(JNIEnv* env, jclass, jlong handle, jstring font_path_utf8) {
+    load_api_or_log();
+    if (!g_api.add_font || handle == 0) {
+        return -1;
+    }
+    const char* path = get_utf8_or_null(env, font_path_utf8);
+    int32_t id = g_api.add_font(reinterpret_cast<void*>(handle), path);
+    release_utf8(env, font_path_utf8, path);
+    return static_cast<jint>(id);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rfvp_launcher_NativeRfvp_setForcedFont(JNIEnv*, jclass, jlong handle, jint font_id) {
+    load_api_or_log();
+    if (!g_api.set_forced_font || handle == 0) {
+        return;
+    }
+    g_api.set_forced_font(reinterpret_cast<void*>(handle), static_cast<int32_t>(font_id));
 }
 
 extern "C" JNIEXPORT void JNICALL

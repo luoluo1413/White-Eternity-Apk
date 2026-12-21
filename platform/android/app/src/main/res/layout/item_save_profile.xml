@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_profile_card"
+    android:orientation="horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/bg_card"
+    android:gravity="center_vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginEnd="8dp">
+
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_item_profile_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="默认存档（手动推进）"
+                android:textColor="#0F172A"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_item_profile_active"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="● 当前激活"
+                android:textColor="#16A34A"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingEnd="8dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_item_profile_cg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="★ 全CG"
+                android:textColor="#D97706"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingEnd="8dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_item_profile_meta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 个进度槽 · 暂无存档"
+                android:textColor="#475569"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btn_item_profile_more"
+        android:layout_width="56dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_btn_secondary"
+        android:text="更多"
+        android:textColor="#334155"
+        android:textSize="11sp"
+        android:textAllCaps="false"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:padding="0dp" />
+</LinearLayout>

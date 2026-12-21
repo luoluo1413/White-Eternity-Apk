@@ -1,12 +1,9 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 luoluo1413 (https://github.com/luoluo1413/White-Eternity-Apk)
-// See NOTICE at the repository root for attribution requirements.
-
 package com.rfvp.launcher;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,6 +13,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -33,9 +31,10 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import java.io.File;
 
 /**
- * Fullscreen launch screen showing the port attribution & non-commercial notice.
- * Boots directly into {@link RfvpGameActivity} (skipping {@link LauncherActivity}) whenever
- * embedded assets or an external game directory is ready.
+ * Two-stage fullscreen launch screen:
+ * - Stage 1: Pure, unobstructed port attribution & non-commercial notice art.
+ * - Stage 2: Clean dark-sky quick-entry screen ("立即进入游戏" / "系统页 · 存档管理")
+ *   that auto-launches the game after a short pause.
  */
 public final class SplashActivity extends AppCompatActivity {
 
@@ -44,8 +43,9 @@ public final class SplashActivity extends AppCompatActivity {
     private static final String LAST_NLS_KEY = "last_game_nls";
     private static final String DEFAULT_NLS = "gbk";
 
-    private static final long SPLASH_DISPLAY_MS = 2200L;
-    private static final long SPLASH_MIN_SKIP_MS = 600L;
+    private static final long STAGE1_DISPLAY_MS = 2200L;
+    private static final long STAGE1_MIN_SKIP_MS = 500L;
+    private static final long STAGE2_AUTO_LAUNCH_MS = 2800L;
 
     private static final String[] KNOWN_GAME_DIRS = new String[] {
             "/sdcard/0StarWhite",
@@ -58,12 +58,14 @@ public final class SplashActivity extends AppCompatActivity {
     private long createdAtMs = 0L;
     private volatile boolean launched = false;
     private volatile boolean busyExtracting = false;
+    private boolean inStage2 = false;
     @Nullable
     private File resolvedGameDir = null;
 
     private LinearLayout progressBox;
     private TextView statusLabel;
     private ProgressBar progressBar;
+    private FrameLayout stage2Overlay;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -86,20 +88,22 @@ public final class SplashActivity extends AppCompatActivity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0B1226);
 
+        // Stage 1: Pure unobstructed splash artwork
         ImageView splashImg = new ImageView(this);
         splashImg.setImageResource(R.drawable.splash_notice);
         splashImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
         splashImg.setOnClickListener(v -> {
-            if (!busyExtracting && resolvedGameDir != null) {
+            if (!busyExtracting && !inStage2 && resolvedGameDir != null) {
                 long elapsed = android.os.SystemClock.uptimeMillis() - createdAtMs;
-                if (elapsed >= SPLASH_MIN_SKIP_MS) {
-                    launchGameOnce(resolvedGameDir);
+                if (elapsed >= STAGE1_MIN_SKIP_MS) {
+                    enterStage2(resolvedGameDir);
                 }
             }
         });
         root.addView(splashImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // First-launch data extraction progress box
         int padH = dp(24);
         int padV = dp(12);
         progressBox = new LinearLayout(this);
@@ -132,14 +136,140 @@ public final class SplashActivity extends AppCompatActivity {
         boxLp.bottomMargin = dp(32);
         root.addView(progressBox, boxLp);
 
+        // Stage 2: Clean, spacious quick-entry overlay
+        stage2Overlay = new FrameLayout(this);
+        stage2Overlay.setBackgroundColor(0xF50B1226);
+        stage2Overlay.setVisibility(View.GONE);
+        stage2Overlay.setClickable(true);
+        stage2Overlay.setFocusable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(32), dp(26), dp(32), dp(26));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(0xFF131F3D);
+        cardBg.setCornerRadius(dp(20));
+        cardBg.setStroke(dp(1), 0xFF273A63);
+        card.setBackground(cardBg);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(58), dp(58));
+        card.addView(icon, iconLp);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.app_name);
+        title.setTextColor(0xFFF8FAFC);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.topMargin = dp(12);
+        card.addView(title, titleLp);
+
+        TextView tip = new TextView(this);
+        tip.setText("即将自动进入游戏 · 游玩中三指轻点屏幕可随时呼出菜单");
+        tip.setTextColor(0xFF94A3B8);
+        tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tip.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tipLp.topMargin = dp(6);
+        tipLp.bottomMargin = dp(20);
+        card.addView(tip, tipLp);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setGravity(Gravity.CENTER);
+
+        Button playBtn = new Button(this);
+        playBtn.setText("立即进入游戏");
+        playBtn.setTextColor(0xFFFFFFFF);
+        playBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        playBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        playBtn.setAllCaps(false);
+        playBtn.setMinWidth(0);
+        playBtn.setMinimumWidth(0);
+        playBtn.setPadding(dp(24), dp(10), dp(24), dp(10));
+        GradientDrawable playBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { 0xFF1D4ED8, 0xFF3B82F6 }
+        );
+        playBg.setCornerRadius(dp(14));
+        playBtn.setBackground(playBg);
+        playBtn.setOnClickListener(v -> {
+            if (resolvedGameDir != null) {
+                launchGameOnce(resolvedGameDir);
+            }
+        });
+
+        Button sysBtn = new Button(this);
+        sysBtn.setText("⚙ 系统页 · 存档管理");
+        sysBtn.setTextColor(0xFFE2E8F0);
+        sysBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        sysBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        sysBtn.setAllCaps(false);
+        sysBtn.setMinWidth(0);
+        sysBtn.setMinimumWidth(0);
+        sysBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        GradientDrawable sysBg = new GradientDrawable();
+        sysBg.setColor(0xFF1B2A4D);
+        sysBg.setCornerRadius(dp(14));
+        sysBg.setStroke(dp(1), 0xFF3B558C);
+        sysBtn.setBackground(sysBg);
+        sysBtn.setOnClickListener(v -> openLauncherManual());
+
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        sLp.leftMargin = dp(14);
+        btnRow.addView(playBtn, pLp);
+        btnRow.addView(sysBtn, sLp);
+
+        card.addView(btnRow);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.gravity = Gravity.CENTER;
+        stage2Overlay.addView(card, cardLp);
+
+        root.addView(stage2Overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         setContentView(root);
+    }
+
+    private void enterStage2(File dir) {
+        if (inStage2 || launched || isFinishing() || isDestroyed()) {
+            return;
+        }
+        inStage2 = true;
+        mainHandler.removeCallbacksAndMessages(null);
+        stage2Overlay.setAlpha(0f);
+        stage2Overlay.setVisibility(View.VISIBLE);
+        stage2Overlay.animate().alpha(1f).setDuration(240L).start();
+        mainHandler.postDelayed(() -> launchGameOnce(dir), STAGE2_AUTO_LAUNCH_MS);
+    }
+
+    private void openLauncherManual() {
+        if (launched || isFinishing() || isDestroyed()) {
+            return;
+        }
+        launched = true;
+        mainHandler.removeCallbacksAndMessages(null);
+        Intent it = new Intent(this, LauncherActivity.class);
+        it.putExtra(LauncherActivity.EXTRA_SKIP_AUTO_LAUNCH, true);
+        startActivity(it);
+        finish();
     }
 
     private void decideNextAction() {
         File embeddedDir = new File(getExternalFilesDir(null), "StarWhite");
         if (EmbeddedData.isInstalled(embeddedDir)) {
             resolvedGameDir = embeddedDir;
-            scheduleGameLaunch(embeddedDir);
+            scheduleStage2(embeddedDir);
             return;
         }
 
@@ -151,7 +281,7 @@ public final class SplashActivity extends AppCompatActivity {
         File externalDir = findReadyExternalGameDir();
         if (externalDir != null) {
             resolvedGameDir = externalDir;
-            scheduleGameLaunch(externalDir);
+            scheduleStage2(externalDir);
             return;
         }
 
@@ -161,7 +291,7 @@ public final class SplashActivity extends AppCompatActivity {
                 startActivity(new Intent(this, LauncherActivity.class));
                 finish();
             }
-        }, SPLASH_DISPLAY_MS);
+        }, STAGE1_DISPLAY_MS);
     }
 
     private void startEmbeddedExtraction(File target) {
@@ -191,10 +321,11 @@ public final class SplashActivity extends AppCompatActivity {
                 GameLibrary.ensurePatchAlias(target);
                 runOnUiThread(() -> {
                     busyExtracting = false;
+                    progressBox.setVisibility(View.GONE);
                     resolvedGameDir = target;
                     long elapsed = android.os.SystemClock.uptimeMillis() - createdAtMs;
-                    long remain = Math.max(0L, SPLASH_DISPLAY_MS - elapsed);
-                    mainHandler.postDelayed(() -> launchGameOnce(target), remain);
+                    long remain = Math.max(0L, STAGE1_DISPLAY_MS - elapsed);
+                    mainHandler.postDelayed(() -> enterStage2(target), remain);
                 });
             } catch (Exception exc) {
                 runOnUiThread(() -> {
@@ -209,8 +340,8 @@ public final class SplashActivity extends AppCompatActivity {
         }, "splash-extract").start();
     }
 
-    private void scheduleGameLaunch(File dir) {
-        mainHandler.postDelayed(() -> launchGameOnce(dir), SPLASH_DISPLAY_MS);
+    private void scheduleStage2(File dir) {
+        mainHandler.postDelayed(() -> enterStage2(dir), STAGE1_DISPLAY_MS);
     }
 
     private void launchGameOnce(File dir) {
@@ -262,10 +393,11 @@ public final class SplashActivity extends AppCompatActivity {
 
     private void applyImmersive() {
         View decor = getWindow().getDecorView();
-        WindowInsetsControllerCompat c = ViewCompat.getWindowInsetsController(decor);
-        if (c != null) {
-            c.hide(WindowInsetsCompat.Type.systemBars());
-            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(decor);
+        if (controller != null) {
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         }
     }
 
