@@ -117,15 +117,16 @@ https://ifdian.net/a/luoluo1413
 
 ## 更新记录
 
-### v1.0.6（vc67 · Latest）
+### [v1.0.6](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.6)（vc67 · Latest）
 
 - **修复部分机型/章节语音静音**：解决 Symphonia OGG Vorbis 流式 `seek(0)` 越界导致的语音播放失败（含点 `VOICE` 重播无声），短音频（`<= 256 KiB`）改用静态顺序解码并加流式失败回退。
+- **修复快进卡死与提速**：扩容 Kira 主轨至 256 路、切音前立即停止旧句柄并去除重复流探测，修复快进至序章桥上白屏时的卡死 / ANR。
 - **轻量包大幅瘦身约 24 MB**：移除内置的 4 个微软字体（28 MB），改用 SIL OFL 1.1 开源字体 `BIZUDGothic-Regular.ttf`（4.45 MB）保底，合规且游戏内中文（`snow.ttf`）显示不变。
 - **独立大存档管理与全 CG 清理**：新增 `SaveProfileManager` 隔离手动游玩档与全 CG 赏析档，清理内置全 CG 档多余的 `DATA.048 NEW` 游标，并加固 PC 存档导入校验。
 - **启动页视觉升级**：新增六瓣冰晶飘雪动效与居中樱花粉「关于与鸣谢」弹窗（支持 68 元档金色置顶区与 `credits.json` 云端热同步）。
 - **引擎与 JNI 补全**：修复 `IntToText` / `TextFontSet(-1)` 边界语义，补齐 Android JNI 的按键与字体接口。
 
-### [v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.6)（vc66）
+### [v1.0.5](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.5)（vc66）
 
 - **修复 Option 偏好重置**：安卓切后台（`onPause`）与手动存档后自动原子落盘 `rfvp_global.bin`，划掉后台重进游戏不再重置音量、已读跳过、文字速度等 Option 偏好。
 - **安卓文字观感优化**：小幅放大安卓端字号（`1.06×`）并增加 `+2px` 字间距，小屏阅读更清晰舒展且不撑爆对话框。
