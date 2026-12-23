@@ -1,11 +1,13 @@
 {
-    "version_code": 67,
-    "version_name": "v1.0.6",
-    "apk_size_bytes": 30405489,
-    "sha256": "3636ed01b84c5e2e9edd9ef96fd3761057505a6e858aa3a804d7929afa9b35fb",
-    "changelog": "1. 修复部分机型/章节语音静音且点击 VOICE 重播无效的问题（解决 Symphonia OGG 流式 seek 越界，短语音改用静态顺序解码并加流式回退）。\n2. 移除内置 28 MB 微软字体，改用 SIL OFL 1.1 开源字体 BIZUDGothic-Regular.ttf 保底，轻量包体积大幅瘦身约 24 MB，游戏内中文显示效果不变。\n3. 新增独立大存档管理（隔离手动游玩与全 CG 赏析档），清理内置全 CG 档多余的 DATA.048 NEW 红标游标，并加固 PC 存档导入校验。\n4. 启动页全新升级：新增六瓣冰晶飘雪背景与樱花粉「关于与鸣谢」弹窗（支持 68 元档金色置顶区与云端 credits.json 自动热同步）。\n5. 顺手修复引擎 IntToText / TextFontSet(-1) 边界语义并补齐 Android JNI 按键与字体接口。",
+    "version_code": 68,
+    "version_name": "v1.0.7",
+    "force_update": true,
+    "min_supported_version_code": 68,
+    "apk_size_bytes": 30556877,
+    "sha256": "739f4fcfe6ac707f1ecec142f7e910febd62d397ddad23a67d649b7b703f3961",
+    "changelog": "【重要提醒】若更新安装时提示「签名不一致 / 软件包冲突 / 应用未安装」，说明你装的是非官方魔改包！请先导出存档，卸载旧包后前往官方 B 站 BV1npUsz5Ek9 获取免费正版。\n\n1. 新增正式签名防伪校验、包名与更新源完整性保护，以及云端强制更新机制（杜绝搬运洗署名改包），并在防伪、强更与缺少资源包弹窗内统一接入官方 B 站指引 BV1npUsz5Ek9。\n2. 新增应用内「导出崩溃日志」功能（启动器「↻ 检查更新」正下方），并增加私有 diag_trace.txt 追踪，解决华为等系统屏蔽 info 级 logcat 的问题。\n3. 新增启动器「导入 OP 硬解 MP4」功能与自动 MediaCodec 硬解探测，有同名 .mp4 时自动优先硬解播放。\n4. 启动器新增 MiniMax 风格分段滑条，支持调节对话框字号（80%~125%）与行距（-6~+8）。\n5. 修复部分 PC 存档读档后后续字幕消失、出现粉色无描边异色文字的问题，并补充 Parts[64] 表情叠加恢复与诊断。",
     "apk_urls": [
-        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.6/White-Eternity-v1.0.6-updater-no-data.apk",
-        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.6/White-Eternity-v1.0.6-updater-no-data.apk"
+        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.7/White-Eternity-v1.0.7-updater-no-data.apk",
+        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.7/White-Eternity-v1.0.7-updater-no-data.apk"
     ]
 }
