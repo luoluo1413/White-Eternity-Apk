@@ -202,7 +202,7 @@ Set-Location platform/android
 
 感谢支持着哈基落从零做到现在的诸位，你们的善意会狠狠变成我开码的动力喵！
 
-- **爱发电投喂名单**（同步维护于根目录 [`credits.json`](credits.json)）：`★ TAD`、`♥ alche`、`♥ 一位神秘小伙伴`
+- **爱发电投喂名单**（同步维护于根目录 [`credits.json`](credits.json)）：`★ TAD`、`♥ alche`、`♥ yunluo`、`♥ 澄澈の雨`、`♥ 鱼中老大`、`♥ 3 位神秘小伙伴`
 
 <br />
 
