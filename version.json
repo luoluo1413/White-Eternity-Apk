@@ -1,13 +1,13 @@
 {
-    "version_code": 68,
-    "version_name": "v1.0.7",
-    "force_update": true,
+    "version_code": 69,
+    "version_name": "v1.0.8",
+    "force_update": false,
     "min_supported_version_code": 68,
-    "apk_size_bytes": 30556877,
-    "sha256": "739f4fcfe6ac707f1ecec142f7e910febd62d397ddad23a67d649b7b703f3961",
-    "changelog": "【重要提醒】若更新安装时提示「签名不一致 / 软件包冲突 / 应用未安装」，说明你装的是非官方魔改包！请先导出存档，卸载旧包后前往官方 B 站 BV1npUsz5Ek9 获取免费正版。\n\n1. 新增正式签名防伪校验、包名与更新源完整性保护，以及云端强制更新机制（杜绝搬运洗署名改包），并在防伪、强更与缺少资源包弹窗内统一接入官方 B 站指引 BV1npUsz5Ek9。\n2. 新增应用内「导出崩溃日志」功能（启动器「↻ 检查更新」正下方），并增加私有 diag_trace.txt 追踪，解决华为等系统屏蔽 info 级 logcat 的问题。\n3. 新增启动器「导入 OP 硬解 MP4」功能与自动 MediaCodec 硬解探测，有同名 .mp4 时自动优先硬解播放。\n4. 启动器新增 MiniMax 风格分段滑条，支持调节对话框字号（80%~125%）与行距（-6~+8）。\n5. 修复部分 PC 存档读档后后续字幕消失、出现粉色无描边异色文字的问题，并补充 Parts[64] 表情叠加恢复与诊断。",
+    "apk_size_bytes": 24091855,
+    "sha256": "c71a81647cdae757d159837d00bd7c1b9ddcdae2f9e7be05c5522d4ee52da8f6",
+    "changelog": "【重要提醒】若更新安装时提示「签名不一致 / 软件包冲突 / 应用未安装」，说明你装的是非官方魔改包！请先导出存档，卸载旧包后前往官方 B 站 BV1npUsz5Ek9 获取免费正版。\n\n1. 重构安卓端 OP / 过场 MP4 播放链路为系统原生零拷贝硬解，彻底修复高通旧机型（如三星 Tab S4 / Android 10）播放 OP 绿屏花屏问题，并完整保留开场发光字幕叠加显示。\n2. 修复部分机型跳过或结束 OP 视频时偶发卡死无响应（ANR）的问题。\n3. 优化 Release 构建与资源精简，安装包体积由 29.1 MB 瘦身至约 23 MB，并进一步完善启动引导与应用内更新下载校验。",
     "apk_urls": [
-        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.7/White-Eternity-v1.0.7-updater-no-data.apk",
-        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.7/White-Eternity-v1.0.7-updater-no-data.apk"
+        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.8/White-Eternity-v1.0.8-updater-no-data.apk",
+        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.8/White-Eternity-v1.0.8-updater-no-data.apk"
     ]
 }
