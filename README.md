@@ -3,8 +3,8 @@
   <h1>星辰恋曲的白色永恒 · Android 移植版</h1>
   <p>White Eternity FHD Re:Eternity · Powered by rfvp (Rust)</p>
   <p>
-    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.8">
-      <img src="https://img.shields.io/badge/Release-v1.0.8-ff69b4?style=flat-square" alt="Release v1.0.8" />
+    <a href="https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.9">
+      <img src="https://img.shields.io/badge/Release-v1.0.9-ff69b4?style=flat-square" alt="Release v1.0.9" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android%209.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 9.0+ arm64-v8a" />
     <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20rfvp-orange?style=flat-square" alt="Rust rfvp" />
@@ -108,7 +108,7 @@ https://ifdian.net/a/luoluo1413
 
 ## 安装与使用
 
-1. 前往 [Releases v1.0.8](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.8)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.8-updater-no-data.apk`（23.0 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
+1. 前往 [Releases v1.0.9](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.9)（国内可走 [Gitee Releases](https://gitee.com/luoluo1413/White-Eternity-Apk/releases)）下载 `White-Eternity-v1.0.9-updater-no-data.apk`（23.0 MB **轻量更新包，不含游戏本体**，需搭配完整包或外置数据使用）。
 2. 已安装旧版的用户直接覆盖安装即可（保留游戏本体、存档与 Album，**请勿先卸载**）；若提示「签名不一致 / 软件包冲突 / 应用未安装」，说明当前为非官方修改包，请先导出存档并卸载旧包后前往官方 B 站指引 `BV1npUsz5Ek9` 获取正版。首次安装可按以下任一方式载入数据：
    - 从完整包 APK 一键导入：打开后会自动扫描常见下载目录，也可点击「从完整包 APK 一键导入资源」直接选中完整包 `.apk` 或独立 `data.zip` 解压启动（无需安装大包与「所有文件访问」权限）。
    - 手动放置目录：将数据放到 `/sdcard/StarWhite`、`/sdcard/0StarWhite`、`/sdcard/Download/StarWhite` 或 `/sdcard/Games/StarWhite`，授权后下次直入游戏。
@@ -117,7 +117,13 @@ https://ifdian.net/a/luoluo1413
 
 ## 更新记录
 
-### [v1.0.8](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.8)（vc69 · Latest）
+### [v1.0.9](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.9)（vc70 · Latest）
+
+- **正版运行环境与完整性强化**：进一步完善官方安装包完整性与运行环境保护，维护免费正版体验。
+- **鸣谢面板新增反馈群入口**：应用内「关于与鸣谢」支持云端同步展示交流与 Bug 反馈群号。
+- **包含 v1.0.8 全部优化**：原生零拷贝 OP 硬解（修复高通旧机型绿屏并保留发光字幕）、修复跳过 OP 偶发 ANR 及 23.0 MB 轻量化瘦身。
+
+### [v1.0.8](https://github.com/luoluo1413/White-Eternity-Apk/releases/tag/v1.0.8)（vc69）
 
 - **安卓原生零拷贝 OP 硬解与发光字幕保留**：重构安卓端 `.mp4` 播放链路为系统原生硬解直出，彻底解决高通旧机型（如三星 Tab S4 / Android 10）播放 OP 绿屏花屏问题，同时完整保留开场发光字幕叠加显示。
 - **修复 OP 跳过/结束偶发卡死（ANR）**：改为异步释放视频解码器，消除部分机型退出或跳过 OP 时的主线程阻塞。
