@@ -1,13 +1,13 @@
 {
-    "version_code": 70,
-    "version_name": "v1.0.9",
+    "version_code": 71,
+    "version_name": "v1.0.10",
     "force_update": false,
     "min_supported_version_code": 68,
-    "apk_size_bytes": 24091871,
-    "sha256": "065af29811b82785a9b69c8229358d2fa5e0b90f9fb6a4378e785675cd7308c4",
-    "changelog": "【重要提醒】若更新安装时提示「签名不一致 / 软件包冲突 / 应用未安装」，说明你装的是非官方魔改包！请先导出存档，卸载旧包后前往官方 B 站 BV1npUsz5Ek9 获取免费正版。\n\n1. 进一步增强正版运行环境与安装包完整性保护，保障官方免费版本体验。\n2. 在应用内「关于与鸣谢」弹窗新增交流与 Bug 反馈 QQ 群入口（支持云端热更新）。\n3. 包含 v1.0.8 全部优化：系统原生零拷贝 OP 硬解（修复高通旧机型绿屏并保留发光字幕）、修复跳过 OP 偶发 ANR 及 23 MB 轻量化瘦身。",
+    "apk_size_bytes": 24075484,
+    "sha256": "b3ec58986f94176040e9b2513f844ec77789c3b12ba80ef67093e34e46304a5d",
+    "changelog": "【重要提醒】若更新安装时提示「签名不一致 / 软件包冲突 / 应用未安装」，说明你装的是非官方魔改包！请先导出存档，卸载旧包后前往官方 B 站 BV1npUsz5Ek9 获取免费正版。\n\n1. 修复导入 PC 存档后切换场景或切歌时新旧 BGM 叠加播放的问题，并支持已污染旧存档读档自动自愈（无需回退旧档）。\n2. 同步兼容 PC 存档 BGM 主通道与 AudioSlot BGM 槽位映射，确保切歌与再次存读档均保持正常单曲播放。",
     "apk_urls": [
-        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.9/White-Eternity-v1.0.9-updater-no-data.apk",
-        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.9/White-Eternity-v1.0.9-updater-no-data.apk"
+        "https://gitee.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.10/White-Eternity-v1.0.10-updater-no-data.apk",
+        "https://github.com/luoluo1413/White-Eternity-Apk/releases/download/v1.0.10/White-Eternity-v1.0.10-updater-no-data.apk"
     ]
 }
